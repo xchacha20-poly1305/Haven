@@ -23,14 +23,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import sh.haven.core.data.agent.AgentUiCommandBus
+import sh.haven.core.data.navigation.UiCommandBus
 import sh.haven.core.data.preferences.UserPreferencesRepository
-import sh.haven.core.local.LocalSessionManager
-import sh.haven.core.local.ProotManager
 import sh.haven.core.local.proot.ArchiveRouteBlock
-import sh.haven.core.local.proot.Distro
-import sh.haven.core.local.proot.GuestToolCatalog
-import sh.haven.core.local.proot.PackageFamily
 import sh.haven.feature.archive.ArchiveEntryUi
 import sh.haven.feature.archive.ArchiveListPhase
 import sh.haven.feature.sftp.transport.FileBackend
@@ -68,10 +63,8 @@ class ArchiveExtractionRoutingTest {
         Dispatchers.resetMain()
     }
 
-    private fun newViewModel(
-        localSessionManager: LocalSessionManager = mockk(relaxed = true),
-    ): SftpViewModel {
-        val bus = mockk<AgentUiCommandBus>(relaxed = true)
+    private fun newViewModel(): SftpViewModel {
+        val bus = mockk<UiCommandBus>(relaxed = true)
         every { bus.commands } returns MutableSharedFlow()
         val prefs = mockk<UserPreferencesRepository>(relaxed = true)
         every { prefs.sftpSortMode } returns flowOf("NAME_ASC")
@@ -82,69 +75,22 @@ class ArchiveExtractionRoutingTest {
             moshSessionManager = mockk(relaxed = true),
             etSessionManager = mockk(relaxed = true),
             smbSessionManager = mockk(relaxed = true),
-            rcloneSessionManager = mockk(relaxed = true),
-            reticulumSessionManager = mockk(relaxed = true),
-            rcloneClient = mockk(relaxed = true),
             repository = mockk(relaxed = true),
             connectionLogRepository = mockk(relaxed = true),
-            syncProfileRepository = mockk(relaxed = true),
             ageIdentityRepository = mockk(relaxed = true),
             preferencesRepository = prefs,
             transportSelector = mockk(relaxed = true),
-            ffmpegExecutor = mockk(relaxed = true),
-            hlsStreamServer = mockk(relaxed = true),
             sftpStreamServer = mockk(relaxed = true),
             pasteQueueDao = mockk(relaxed = true),
-            agentUiCommandBus = bus,
+            uiCommandBus = bus,
             attachCoordinator = mockk(relaxed = true),
-            chatAttachBroker = mockk(relaxed = true),
-            servedFileTracker = mockk(relaxed = true),
             rootFsClient = mockk(relaxed = true),
-            localSessionManager = localSessionManager,
             appContext = app,
         ).also {
             it.backendOverride = { fakeBackend }
             it.archiveIoDispatcher = dispatcher
             it.isLocalProfileOverride = true
         }
-    }
-
-    /**
-     * #959 step 8 — a LocalSessionManager whose ProotManager reports the given
-     * gate state: rootfs [rootfsInstalled], [family], and [tools] materialized
-     * as binaries under activeRootfsDir (what GuestToolPack.isToolPresent
-     * probes). [shareStorage] drives the storage-share toggle.
-     */
-    private fun guestProot(
-        family: PackageFamily,
-        tools: List<String>,
-        shareStorage: Boolean = true,
-        rootfsInstalled: Boolean = true,
-    ): Pair<LocalSessionManager, ProotManager> {
-        val rootfs = tmp.newFolder("rootfs")
-        val pm = mockk<ProotManager>(relaxed = true)
-        every { pm.isRootfsInstalled } returns rootfsInstalled
-        every { pm.activeDistro } returns Distro(
-            id = "test-distro",
-            label = "Test Distro",
-            family = family,
-            rootfsSources = emptyMap(),
-            baselinePackages = emptyList(),
-            sizeEstimateMb = 100,
-        )
-        every { pm.activeRootfsDir } returns rootfs
-        every { pm.shareStorageWithGuest } returns shareStorage
-        tools.forEach { tool ->
-            val rel = GuestToolCatalog.ARCHIVE_TOOLS.toolBinaries[tool]
-            if (rel != null) {
-                val bin = File(rootfs, rel)
-                bin.parentFile?.mkdirs()
-                bin.writeText("#!/bin/sh\n")
-            }
-        }
-        val lsm = mockk<LocalSessionManager>(relaxed = true)
-        every { lsm.prootManager } returns pm
-        return lsm to pm
     }
 
     /** Copies a classpath fixture (feature/sftp/src/test/resources) into tmp. */
@@ -321,244 +267,5 @@ class ArchiveExtractionRoutingTest {
             state.extractedTo,
         )
         assertEquals("hello", File(state.extractedTo!!, "a.txt").readText())
-    }
-
-    // ---- #959 step 8: guest-tool routing ----
-
-    @Test
-    fun `rar with ready guest tools routes guest-only and asks for a password`() = runTest(dispatcher) {
-        val rar = tmp.newFile("packed.rar")
-        writeRarStub(rar)
-        val (lsm, _) = guestProot(PackageFamily.APT, listOf("unar", "7z"))
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("packed.rar", rar.absolutePath))
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertNull("guest-routed rar must not be blocked", state.routeBlock)
-        assertEquals(ArchiveListPhase.GuestOnly, state.listPhase)
-        assertTrue("guest rar should show the password field", state.showPassword)
-        assertFalse(state.guestToolsInstallable)
-        assertFalse(state.guestToolsUnsupported)
-    }
-
-    @Test
-    fun `rar on a distro without unar is unsupported`() = runTest(dispatcher) {
-        val rar = tmp.newFile("packed.rar")
-        writeRarStub(rar)
-        // APT with only 7z present: Ready, but no unar for RAR.
-        val (lsm, _) = guestProot(PackageFamily.APT, listOf("7z"))
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("packed.rar", rar.absolutePath))
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertEquals(ArchiveRouteBlock.RAR, state.routeBlock)
-        assertFalse("a Ready gate offers no install", state.guestToolsInstallable)
-        assertTrue("no unar means the generic unsupported message", state.guestToolsUnsupported)
-    }
-
-    @Test
-    fun `rar on a distro that can install the tools offers install`() = runTest(dispatcher) {
-        val rar = tmp.newFile("packed.rar")
-        writeRarStub(rar)
-        val (lsm, _) = guestProot(PackageFamily.APT, emptyList())
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("packed.rar", rar.absolutePath))
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertEquals(ArchiveRouteBlock.RAR, state.routeBlock)
-        assertTrue(state.guestToolsInstallable)
-        assertFalse(state.guestToolsUnsupported)
-        assertEquals(ArchiveListPhase.Loaded(emptyList<ArchiveEntryUi>()), state.listPhase)
-    }
-
-    @Test
-    fun `rar without a distro installed offers neither install nor the generic message`() = runTest(dispatcher) {
-        val rar = tmp.newFile("packed.rar")
-        writeRarStub(rar)
-        val (lsm, _) = guestProot(PackageFamily.APT, listOf("unar"), rootfsInstalled = false)
-        val vm = newViewModel(lsm)
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("packed.rar", rar.absolutePath))
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertEquals(ArchiveRouteBlock.RAR, state.routeBlock)
-        assertFalse(state.guestToolsInstallable)
-        assertFalse(state.guestToolsUnsupported)
-    }
-
-    @Test
-    fun `hidden storage makes ready guest tools unusable`() = runTest(dispatcher) {
-        val rar = tmp.newFile("packed.rar")
-        writeRarStub(rar)
-        val (lsm, _) = guestProot(PackageFamily.APT, listOf("unar", "7z"), shareStorage = false)
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("packed.rar", rar.absolutePath))
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertEquals(ArchiveRouteBlock.RAR, state.routeBlock)
-        assertFalse(state.guestToolsInstallable)
-        assertTrue(state.guestToolsUnsupported)
-    }
-
-    @Test
-    fun `install success runs the catalog script and re-lists into the guest route`() = runTest(dispatcher) {
-        val rar = tmp.newFile("packed.rar")
-        writeRarStub(rar)
-        val (lsm, pm) = guestProot(PackageFamily.APT, emptyList())
-        val scriptSlot = slot<String>()
-        coEvery { pm.runCommandInProot(capture(scriptSlot), any(), any()) } answers {
-            // The install script "succeeds"; materialize unar so the
-            // post-install binary verification passes.
-            val bin = File(pm.activeRootfsDir, "usr/bin/unar")
-            bin.parentFile?.mkdirs()
-            bin.writeText("#!/bin/sh\n")
-            "" to 0
-        }
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("packed.rar", rar.absolutePath))
-        advanceUntilIdle()
-        assertTrue(vm.archiveExtraction.value!!.guestToolsInstallable)
-
-        vm.installGuestArchiveTools()
-        advanceUntilIdle()
-
-        assertTrue("script should install unar", scriptSlot.captured.contains("unar"))
-        assertTrue("script should install the 7zip package", scriptSlot.captured.contains("7zip"))
-        val state = vm.archiveExtraction.value!!
-        assertFalse(state.isInstallingGuestTools)
-        assertNull(state.guestInstallFailure)
-        assertNull("re-list should route to the guest", state.routeBlock)
-        assertEquals(ArchiveListPhase.GuestOnly, state.listPhase)
-    }
-
-    @Test
-    fun `install failure surfaces the tool output tail`() = runTest(dispatcher) {
-        val rar = tmp.newFile("packed.rar")
-        writeRarStub(rar)
-        val (lsm, pm) = guestProot(PackageFamily.APT, emptyList())
-        coEvery { pm.runCommandInProot(any(), any(), any()) } returns ("Reading package lists...\nE: Unable to locate package unar\n" to 100)
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("packed.rar", rar.absolutePath))
-        advanceUntilIdle()
-        vm.installGuestArchiveTools()
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertFalse(state.isInstallingGuestTools)
-        val failure = state.guestInstallFailure
-        assertNotNull(failure)
-        assertTrue("failure should carry the tool tail, got $failure", failure!!.contains("Unable to locate package"))
-    }
-
-    @Test
-    fun `guest extract of a rar runs unar and reports the destination`() = runTest(dispatcher) {
-        val rar = tmp.newFile("packed.rar")
-        writeRarStub(rar)
-        val (lsm, pm) = guestProot(PackageFamily.APT, listOf("unar", "7z"))
-        val cmdSlot = slot<String>()
-        coEvery { pm.runCommandInProot(capture(cmdSlot), any(), any()) } returns ("" to 0)
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("packed.rar", rar.absolutePath))
-        advanceUntilIdle()
-        vm.extractArchive()
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertFalse(state.isExtracting)
-        assertNull(state.failureReason)
-        assertEquals(File(rar.parentFile, "packed-extracted").path, state.extractedTo)
-        val cmd = cmdSlot.captured
-        assertTrue("expected a unar command, got $cmd", cmd.startsWith("unar -D"))
-        assertTrue(cmd.contains("'${rar.absolutePath}'"))
-        assertTrue(cmd.endsWith("< /dev/null"))
-    }
-
-    @Test
-    fun `zipcrypto zip lists natively with encrypted badges and routes whole to the guest`() = runTest(dispatcher) {
-        val zip = fixtureResource("zipcrypto.zip", "zip")
-        val (lsm, _) = guestProot(PackageFamily.APT, listOf("7z"))
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("zipcrypto.zip", zip.absolutePath))
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertNull("guest-routed zip must not be blocked", state.routeBlock)
-        assertTrue(state.showPassword)
-        val phase = state.listPhase
-        assertTrue("expected Loaded, got $phase", phase is ArchiveListPhase.Loaded)
-        val entries = (phase as ArchiveListPhase.Loaded).entries
-        assertTrue(entries.isNotEmpty())
-        assertTrue("the crypto entry should carry the encrypted badge", entries.any { it.encrypted })
-    }
-
-    @Test
-    fun `zipcrypto extract with a password runs 7z with -p`() = runTest(dispatcher) {
-        val zip = fixtureResource("zipcrypto.zip", "zip")
-        val (lsm, pm) = guestProot(PackageFamily.APT, listOf("7z"))
-        val cmdSlot = slot<String>()
-        coEvery { pm.runCommandInProot(capture(cmdSlot), any(), any()) } returns ("" to 0)
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("zipcrypto.zip", zip.absolutePath))
-        advanceUntilIdle()
-        vm.onArchivePasswordChange("s3cret")
-        vm.extractArchive()
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertFalse(state.isExtracting)
-        assertNull(state.failureReason)
-        val cmd = cmdSlot.captured
-        assertTrue("expected a 7z command, got $cmd", cmd.startsWith("7z x -y"))
-        assertTrue(cmd.contains("-p's3cret'"))
-    }
-
-    @Test
-    fun `header-encrypted 7z routes guest-only`() = runTest(dispatcher) {
-        val z7 = fixtureResource("encrypted-mhe.7z", "7z")
-        val (lsm, _) = guestProot(PackageFamily.APT, listOf("7z"))
-        val vm = newViewModel(lsm)
-        vm.guestStoragePathVisibleOverride = true
-        advanceUntilIdle()
-
-        vm.openArchiveExtraction(entry("encrypted-mhe.7z", z7.absolutePath))
-        advanceUntilIdle()
-
-        val state = vm.archiveExtraction.value!!
-        assertNull(state.routeBlock)
-        assertEquals(ArchiveListPhase.GuestOnly, state.listPhase)
-        assertTrue(state.showPassword)
     }
 }

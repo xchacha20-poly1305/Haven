@@ -23,13 +23,12 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import sh.haven.core.data.agent.AgentUiCommandBus
+import sh.haven.core.data.navigation.UiCommandBus
 import sh.haven.core.data.db.PasteQueueDao
 import sh.haven.core.data.db.entities.ConnectionProfile
 import sh.haven.core.data.db.entities.PasteQueueEntry
 import sh.haven.core.data.preferences.UserPreferencesRepository
 import sh.haven.core.data.repository.ConnectionRepository
-import sh.haven.core.local.LocalSessionManager
 import sh.haven.core.ssh.SshSessionManager
 import sh.haven.feature.sftp.transport.RemoteFileTransport
 import sh.haven.feature.sftp.transport.TransportSelector
@@ -119,7 +118,7 @@ class PasteQueueReliabilityAndScpTest {
         val app = mockk<Context>(relaxed = true) {
             every { this@mockk.cacheDir } returns cacheDir
         }
-        val bus = mockk<AgentUiCommandBus>(relaxed = true) {
+        val bus = mockk<UiCommandBus>(relaxed = true) {
             every { commands } returns MutableSharedFlow()
         }
         val prefs = mockk<UserPreferencesRepository>(relaxed = true) {
@@ -140,31 +139,16 @@ class PasteQueueReliabilityAndScpTest {
                 every { sessions } returns MutableStateFlow(emptyMap())
                 every { isProfileConnected(any()) } returns false
             },
-            rcloneSessionManager = mockk(relaxed = true) {
-                every { sessions } returns MutableStateFlow(emptyMap())
-                every { isProfileConnected(any()) } returns false
-            },
-            reticulumSessionManager = mockk(relaxed = true) {
-                every { sessions } returns MutableStateFlow(emptyMap())
-                every { isProfileConnected(any()) } returns false
-            },
-            rcloneClient = mockk(relaxed = true),
             repository = repo,
             connectionLogRepository = mockk(relaxed = true),
-            syncProfileRepository = mockk(relaxed = true),
             ageIdentityRepository = mockk(relaxed = true),
             preferencesRepository = prefs,
             transportSelector = selector,
-            ffmpegExecutor = mockk(relaxed = true),
-            hlsStreamServer = mockk(relaxed = true),
             sftpStreamServer = mockk(relaxed = true),
             pasteQueueDao = dao,
-            agentUiCommandBus = bus,
+            uiCommandBus = bus,
             attachCoordinator = mockk(relaxed = true),
-            chatAttachBroker = mockk(relaxed = true),
-            servedFileTracker = mockk(relaxed = true),
             rootFsClient = mockk(relaxed = true),
-            localSessionManager = mockk(relaxed = true),
             appContext = app,
         )
     }

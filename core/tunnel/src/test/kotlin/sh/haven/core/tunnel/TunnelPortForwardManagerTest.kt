@@ -164,7 +164,7 @@ class TunnelPortForwardManagerTest {
     fun `connectStandalone starts socks5 marker and disconnectStandalone clears it`() = runBlocking {
         val tunnel = forwardManager.connectStandalone("wg-1")
         assertNotNull(tunnel)
-        assertTrue(tunnelManager.hasStandaloneDependents)
+        assertEquals(1, tunnelManager.dependentCount("wg-1"))
 
         val marker = File(cacheDir, TunnelPortForwardManager.GUEST_SOCKS_MARKER)
         assertEquals(45678, forwardManager.socksPorts.value["wg-1"])
@@ -172,7 +172,7 @@ class TunnelPortForwardManagerTest {
         assertEquals("127.0.0.1:45678", marker.readText().trim())
 
         forwardManager.disconnectStandalone("wg-1")
-        assertFalse(tunnelManager.hasStandaloneDependents)
+        assertEquals(0, tunnelManager.dependentCount("wg-1"))
         assertFalse(forwardManager.socksPorts.value.containsKey("wg-1"))
         assertFalse(marker.exists())
     }

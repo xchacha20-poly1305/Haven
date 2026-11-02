@@ -62,8 +62,7 @@ enum class TunnelConfigType {
     CLOUDFLARE_ACCESS,
 
     /** NetBird via its client/embed userspace netstack, gomobile-bound as
-     *  nbbridge. Setup-key auth, optional self-hosted management URL,
-     *  optional per-tunnel Rosenpass post-quantum key exchange (#662);
+     *  nbbridge. Setup-key auth, optional self-hosted management URL;
      *  per-config peer identity in filesDir/netbird-<id>. No VpnService
      *  and no second app. See GH #492. */
     NETBIRD,
@@ -81,16 +80,6 @@ enum class TunnelConfigType {
      *  [WIREGUARD] — a socketpair fd stands in for the tun device OpenVPN3
      *  Core would otherwise expect, pumped into a userspace netstack. */
     OPENVPN,
-
-    /** Yggdrasil decentralized end-to-end-encrypted IPv6 mesh via yggdrasil-go,
-     *  gomobile-bound as yggbridge behind a gVisor netstack. No coordination
-     *  server; stable key-derived 200::/7 addressing. Manual peers
-     *  (tls://host:port); the node identity lives in the config PrivateKey.
-     *  Same no-VpnService userspace architecture as [WIREGUARD]/[NETBIRD] —
-     *  only profiles that pick this tunnel route over the mesh. Payload is
-     *  [sh.haven.core.tunnel.YggdrasilConfigBlob] JSON. */
-    YGGDRASIL,
-
     /** Client-mode `stunnel` TLS tunnel wrapping SOCKS5, HTTP proxy, or raw TCP
      *  streams in TLS 1.2/1.3 (custom SNI, system or custom/self-signed CA PEM,
      *  SHA-256 certificate pinning, and shared-context + Conscrypt session-ticket
@@ -104,7 +93,7 @@ enum class TunnelConfigType {
     /** True when the userspace tunnel backend supports inbound `listenTcp(port)` for MCP hosting. */
     val supportsInboundListenTcp: Boolean
         get() = when (this) {
-            WIREGUARD, TAILSCALE, NETBIRD, YGGDRASIL, OPENVPN, ANYCONNECT -> true
+            WIREGUARD, TAILSCALE, NETBIRD, OPENVPN, ANYCONNECT -> true
             CLOUDFLARE_ACCESS, STUNNEL -> false
         }
 
@@ -114,7 +103,7 @@ enum class TunnelConfigType {
      */
     val isEndToEndEncryptedOverlay: Boolean
         get() = when (this) {
-            WIREGUARD, TAILSCALE, NETBIRD, YGGDRASIL -> true
+            WIREGUARD, TAILSCALE, NETBIRD -> true
             OPENVPN, ANYCONNECT, CLOUDFLARE_ACCESS, STUNNEL -> false
         }
 

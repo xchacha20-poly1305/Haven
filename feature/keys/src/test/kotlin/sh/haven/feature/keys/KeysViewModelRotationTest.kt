@@ -20,7 +20,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import sh.haven.core.data.agent.AgentUiCommandBus
+import sh.haven.core.data.navigation.UiCommandBus
 import sh.haven.core.data.db.entities.ConnectionProfile
 import sh.haven.core.data.db.entities.SshIdentity
 import sh.haven.core.data.db.entities.SshKey
@@ -67,7 +67,7 @@ class KeysViewModelRotationTest {
             barcodeDecoder = mockk<BarcodeDecoder>(relaxed = true),
             preferencesRepository = preferences,
             biometricAuthenticator = mockk<BiometricAuthenticator>(relaxed = true),
-            agentUiCommandBus = AgentUiCommandBus(),
+            uiCommandBus = UiCommandBus(),
         )
     }
 

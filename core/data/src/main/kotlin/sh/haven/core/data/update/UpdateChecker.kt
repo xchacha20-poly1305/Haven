@@ -180,7 +180,7 @@ class UpdateChecker @Inject constructor(
     /** Detect the running build's feature flavour from its packaged native libraries. */
     fun installedFlavour(): Flavour {
         val native = NativeFeatures(context)
-        return resolveFlavour(anyDesktop = native.anyDesktop, rclone = native.rclone)
+        return resolveFlavour(anyDesktop = native.anyDesktop, rclone = false)
     }
 
     /** Primary release ABI tag (`arm64`, `armv7`, `x64`), or null if unsupported. */

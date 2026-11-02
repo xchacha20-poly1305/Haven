@@ -263,9 +263,7 @@ data class StunnelConfigBlob(
                     proxyUsername = json.optString("proxyUsername", "").trim(),
                     proxyPassword = json.optString("proxyPassword", ""),
                     underlayTunnelId = json.optString("underlayTunnelId", "").trim(),
-                    underlayNetwork = UnderlayNetworkPreference.fromStorage(
-                        json.optString("underlayNetwork", ""),
-                    ).storageValue,
+                    underlayNetwork = json.optString("underlayNetwork", "").trim(),
                     clientAuthMode = StunnelClientAuthMode.fromStorage(
                         json.optString("clientAuthMode", "NONE"),
                     ),

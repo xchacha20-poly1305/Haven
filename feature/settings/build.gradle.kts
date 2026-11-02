@@ -28,7 +28,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-
     buildFeatures {
         compose = true
     }
@@ -90,7 +89,6 @@ androidComponents {
 dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:data"))
-    implementation(project(":core:local"))
     implementation(project(":core:security"))
     implementation(project(":core:tunnel"))
 

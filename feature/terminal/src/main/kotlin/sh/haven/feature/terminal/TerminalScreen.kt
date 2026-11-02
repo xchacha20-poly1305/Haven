@@ -1,5 +1,8 @@
 package sh.haven.feature.terminal
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+
 import sh.haven.core.toolbar.KeyboardToolbar
 import sh.haven.core.toolbar.shortcutToolbarBaseVisible
 import sh.haven.core.toolbar.shortcutToolbarVisible
@@ -52,7 +55,6 @@ import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DriveFileRenameOutline
 import androidx.compose.material.icons.filled.Info
@@ -91,9 +93,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -104,7 +104,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -113,7 +112,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -127,7 +125,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
@@ -352,29 +349,6 @@ private fun TabActionsMenu(
     LaunchedEffect(expanded) {
         if (expanded) viewModel.refreshRemoteSessions()
     }
-    val pairedMutinyPeers by viewModel.pairedMutinyPeers.collectAsState()
-    var showMutinySessions by remember { mutableStateOf(false) }
-    var showPresentToMutiny by remember { mutableStateOf(false) }
-
-    if (showMutinySessions) {
-        MutinySessionsDialog(
-            viewModel = viewModel,
-            fallbackProfileId = tab.profileId,
-            onDismiss = { showMutinySessions = false },
-        )
-    }
-    if (showPresentToMutiny) {
-        val ctx = LocalContext.current
-        val initialClip = remember {
-            val cb = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-            cb?.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
-        }
-        PresentToMutinyDialog(
-            viewModel = viewModel,
-            initialText = initialClip,
-            onDismiss = { showPresentToMutiny = false },
-        )
-    }
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
@@ -443,9 +417,7 @@ private fun TabActionsMenu(
         val canSaveConnection = viewModel.canSaveConnection(tab.sessionId)
         val canShowDetails = viewModel.canShowDetails(tab.sessionId)
         val canShowSessionSecurity = viewModel.canShowSessionSecurity(tab.sessionId)
-        if (renameableName != null || canSaveConnection || canShowDetails || canShowSessionSecurity ||
-            viewModel.canOpenPlainShell(tab.sessionId)
-        ) {
+        if (renameableName != null || canSaveConnection || canShowDetails || canShowSessionSecurity) {
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         }
         if (canShowDetails) {
@@ -496,22 +468,7 @@ private fun TabActionsMenu(
                 },
             )
         }
-        if (viewModel.canOpenPlainShell(tab.sessionId)) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.terminal_open_plain_shell)) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.Terminal,
-                        null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                },
-                onClick = {
-                    onDismiss()
-                    viewModel.addPlainShellTab(tab.sessionId)
-                },
-            )
-        }
+
         if (canSaveConnection) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.terminal_save_connection)) },
@@ -630,33 +587,6 @@ private fun TabActionsMenu(
                 )
             }
         }
-        if (pairedMutinyPeers.isNotEmpty()) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.terminal_mutiny_open_in)) },
-                leadingIcon = { Icon(Icons.Filled.Terminal, null, modifier = Modifier.size(16.dp)) },
-                onClick = {
-                    onDismiss()
-                    viewModel.handoffTabToMutiny(tab.sessionId)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.terminal_mutiny_present_menu)) },
-                leadingIcon = { Icon(Icons.Filled.Cable, null, modifier = Modifier.size(16.dp)) },
-                onClick = {
-                    onDismiss()
-                    showPresentToMutiny = true
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.terminal_mutiny_sessions_menu)) },
-                leadingIcon = { Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp)) },
-                onClick = {
-                    onDismiss()
-                    showMutinySessions = true
-                },
-            )
-        }
     }
 }
 
@@ -665,11 +595,6 @@ private fun TabActionsMenu(
 fun TerminalScreen(
     navigateToProfileId: String? = null,
     newSessionProfileId: String? = null,
-    openLocalShellProfileId: String? = null,
-    openLocalShellDeId: String? = null,
-    openLocalShellDistroId: String? = null,
-    openLocalShellLabel: String? = null,
-    openLocalShellNonce: Long = 0L,
     isActive: Boolean = false,
     terminalModifier: Modifier = Modifier,
     fontSize: Int = UserPreferencesRepository.DEFAULT_FONT_SIZE,
@@ -769,10 +694,6 @@ fun TerminalScreen(
     viewModel: TerminalViewModel = hiltViewModel(),
 ) {
     var reorderMode by remember { mutableStateOf(false) }
-    val mutinyPaneDriver by viewModel.mutinyPaneDriver.collectAsState()
-    mutinyPaneDriver?.let { driverState ->
-        MutinyRemotePaneDialog(state = driverState, viewModel = viewModel)
-    }
     // Fullscreen state — survives rotation via rememberSaveable.
     // Setting this true tells the parent to hide the bottom nav / side
     // rail and tells us to hide the tab bar; LaunchedEffect below also
@@ -988,7 +909,6 @@ fun TerminalScreen(
     // lint-banned (LocalContextGetResourceValueCall).
     val linkOpenFailedMessage = stringResource(R.string.terminal_link_open_failed)
     val linkSchemeBlockedMessage = stringResource(R.string.terminal_link_scheme_blocked)
-    val localVncFailedMessage = stringResource(R.string.terminal_local_vnc_failed)
     fun createCameraOutputUri(mode: TerminalViewModel.ScanMode?): Uri {
         val cacheRoot = java.io.File(context.cacheDir, "scan").apply { mkdirs() }
         val prefix = if (mode != null) "scan" else "photo"
@@ -1054,11 +974,9 @@ fun TerminalScreen(
         )
     }
 
-    val ocrAvailable = remember(context) { sh.haven.core.data.NativeFeatures(context).ocr }
     if (attachSheetVisible) {
         sh.haven.feature.terminal.attach.AttachOptionsSheet(
             onDismiss = { attachSheetVisible = false },
-            ocrAvailable = ocrAvailable,
             onSelect = { option ->
                 attachSheetVisible = false
                 when (option) {
@@ -1070,10 +988,6 @@ fun TerminalScreen(
                         launchCameraScan(TerminalViewModel.ScanMode.BARCODE)
                     sh.haven.feature.terminal.attach.AttachOption.SCAN_GALLERY ->
                         launchGalleryScan(TerminalViewModel.ScanMode.BARCODE)
-                    sh.haven.feature.terminal.attach.AttachOption.OCR_CAMERA ->
-                        launchCameraScan(TerminalViewModel.ScanMode.OCR)
-                    sh.haven.feature.terminal.attach.AttachOption.OCR_GALLERY ->
-                        launchGalleryScan(TerminalViewModel.ScanMode.OCR)
                 }
             },
         )
@@ -1125,7 +1039,7 @@ fun TerminalScreen(
     // keeps focus across pager pages otherwise, so when another screen later
     // shows the soft keyboard the IME re-binds to the terminal and the
     // user's keystrokes appear in the terminal instead of the visible
-    // screen (e.g. typing on a VNC/Wayland desktop tab landed in the
+
     // terminal).
     val focusManager = LocalFocusManager.current
 
@@ -1290,20 +1204,10 @@ fun TerminalScreen(
 
     // Open a local-shell tab for the Desktop → Manage shell button (#168).
     // Driven by a pending profile id from HavenNavHost rather than the
-    // AgentUiCommandBus: the bus is replay=0 and this ViewModel only collects
+    // UiCommandBus: the bus is replay=0 and this ViewModel only collects
     // it while this screen is composed, so a request fired from the Desktop
     // tab was dropped before TerminalScreen existed. Consuming a pending id
     // here runs once the screen is composed after the pager switch.
-    LaunchedEffect(openLocalShellProfileId, openLocalShellNonce) {
-        if (openLocalShellProfileId != null) {
-            viewModel.addLocalTabForProfile(
-                openLocalShellProfileId,
-                label = openLocalShellLabel,
-                desktopDeId = openLocalShellDeId,
-                prootDistroIdOverride = openLocalShellDistroId,
-            )
-        }
-    }
 
     // Modal dialogs & prompts isolated in their own Composable scope so dialog
     // state emissions do not recompose the entire TerminalScreen body.
@@ -1551,7 +1455,6 @@ fun TerminalScreen(
                     onOpenAttachSheet = { attachSheetVisible = true },
                     onNavigateToVnc = onNavigateToVnc,
                     onShowVncDialog = { vncDialogInfo = it },
-                    localVncFailedMessage = localVncFailedMessage,
                     focusRequesters = focusRequesters,
                     selectionControllers = selectionControllers,
                     composeControllers = composeControllers,
@@ -2351,7 +2254,6 @@ private fun TerminalActiveTabToolbarArea(
     onOpenAttachSheet: () -> Unit,
     onNavigateToVnc: (host: String, port: Int, username: String?, password: String?, sshForward: Boolean, sshSessionId: String?, colorDepth: String) -> Unit,
     onShowVncDialog: (VncInfo) -> Unit,
-    localVncFailedMessage: String,
     focusRequesters: androidx.compose.runtime.snapshots.SnapshotStateMap<String, FocusRequester>,
     selectionControllers: androidx.compose.runtime.snapshots.SnapshotStateMap<String, org.connectbot.terminal.SelectionController>,
     composeControllers: androidx.compose.runtime.snapshots.SnapshotStateMap<String, org.connectbot.terminal.ComposeController>,
@@ -2359,7 +2261,6 @@ private fun TerminalActiveTabToolbarArea(
 ) {
     val context = LocalContext.current
     val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
-    var localVncLoading by remember { mutableStateOf(false) }
     // Floating text-input dialog (ported from ConnectBot): state is hoisted
     // above the key(activeTab.sessionId) block so drafts survive tab switches,
     // while the dialog renders inside key() so a send cannot target another tab.
@@ -2469,30 +2370,8 @@ private fun TerminalActiveTabToolbarArea(
                             onShowVncDialog(info)
                         }
                     }
-                }} else if (activeTab.transportType == "LOCAL" && viewModel.isLocalDesktopInstalled) {{
-                    if (!localVncLoading) {
-                        localVncLoading = true
-                        coroutineScope.launch {
-                            try {
-                                viewModel.ensureLocalVncProfile()
-                                viewModel.startLocalVncServer()
-                                kotlinx.coroutines.delay(4000)
-                                val pwd = viewModel.getLocalVncPassword()
-                                onNavigateToVnc("localhost", 5901, null, pwd, false, null, "BPP_24_TRUE")
-                            } catch (e: Exception) {
-                                android.util.Log.e("TerminalScreen", "local VNC launch failed", e)
-                                android.widget.Toast.makeText(
-                                    context,
-                                    localVncFailedMessage,
-                                    android.widget.Toast.LENGTH_LONG,
-                                ).show()
-                            } finally {
-                                localVncLoading = false
-                            }
-                        }
-                    }
                 }} else null,
-                vncLoading = localVncLoading,
+                vncLoading = false,
                 selectionController = selectionController,
                 selectionActive = selectionActive,
                 hyperlinkUri = currentHyperlinkUri,
@@ -2919,18 +2798,14 @@ private fun TerminalPaneHost(
                 onSelectionControllerAvailable = {
                     localSelectionController = it
                     selectionControllers[tab.sessionId] = it
-                    viewModel.terminalSessionRegistry.setSelectionController(tab.sessionId, it)
                 },
                 onScrollControllerAvailable = {
-                    viewModel.terminalSessionRegistry.setScrollController(tab.sessionId, it)
                 },
                 onGestureInjectorReady = {
-                    viewModel.terminalSessionRegistry.setGestureInjector(tab.sessionId, it)
                 },
                 onComposeControllerAvailable = {
                     localComposeController = it
                     composeControllers[tab.sessionId] = it
-                    viewModel.terminalSessionRegistry.setComposeController(tab.sessionId, it)
                     // #872: start new sessions in compose (中) mode when the
                     // user defaults to it, so CJK input works without toggling
                     // 中 each session. Compose mode is sticky within a session;
@@ -3013,12 +2888,6 @@ private fun TerminalPaneHost(
                     android.widget.Toast.makeText(view.context, sudoDisabledToast, android.widget.Toast.LENGTH_SHORT).show()
                 },
                 onDismiss = { viewModel.dismissSudoPrompt(tab.sessionId) },
-            )
-            SharedMutinyOfferBanner(
-                offerFlow = viewModel.sharedMutinyOffer,
-                sessionId = tab.sessionId,
-                onPair = { viewModel.acceptSharedMutinyOffer() },
-                onDismiss = { viewModel.dismissSharedMutinyOffer() },
             )
         }
     }
@@ -3867,69 +3736,6 @@ private fun SudoPromptBanner(
                     Icon(
                         Icons.Filled.Close,
                         contentDescription = stringResource(R.string.terminal_attach_notice_dismiss),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SharedMutinyOfferBanner(
-    offerFlow: kotlinx.coroutines.flow.StateFlow<TerminalViewModel.SharedMutinyOffer?>,
-    sessionId: String,
-    onPair: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val offer by offerFlow.collectAsState()
-    val visible = offer != null && offer?.sessionId == sessionId
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + slideInVertically { -it },
-        exit = fadeOut() + slideOutVertically { -it },
-        modifier = modifier,
-    ) {
-        val current = offer ?: return@AnimatedVisibility
-        Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            shape = MaterialTheme.shapes.small,
-            tonalElevation = 4.dp,
-            shadowElevation = 4.dp,
-            modifier = Modifier.padding(8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-            ) {
-                Icon(
-                    Icons.Filled.Info,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = stringResource(
-                        R.string.terminal_mutiny_shared_offer,
-                        current.label,
-                        current.sessionName,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(4.dp))
-                TextButton(onClick = onPair) {
-                    Text(stringResource(R.string.terminal_mutiny_shared_pair))
-                }
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(24.dp),
-                ) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.terminal_mutiny_shared_dismiss),
                         modifier = Modifier.size(16.dp),
                     )
                 }

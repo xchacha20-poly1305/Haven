@@ -24,8 +24,8 @@ android {
 
 dependencies {
     implementation(project(":core:ui"))
-    // Archive readers (listZipEntries / list7zEntries / routeArchive) — #959.
-    implementation(project(":core:local"))
+    // Pure-Java XZ decoder for 7z LZMA/LZMA2 extraction.
+    implementation(libs.xz)
 
     testImplementation(libs.junit)
 }

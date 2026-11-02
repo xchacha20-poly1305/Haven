@@ -50,27 +50,6 @@ android {
             // stripping the libraries from EVERY variant. Measured: it made
             // the full flavour 55 MB too.
         }
-        create("storage") {
-            dimension = "features"
-            buildConfigField("boolean", "DESKTOP", "false")
-            // #848: terminal + rclone cloud storage, still without the
-            // desktop/media/UML payload. Unlike terminal it keeps the FULL
-            // libgojni.so (rclone present), so it takes :core:rclone's copy
-            // rather than the jniLibs-terminal source set below. NativeFeatures
-            // gates the UI by library presence, so rclone shows and desktop
-            // hides by construction.
-        }
-    }
-
-    // The terminal flavour's Go library lives outside the module, next to the
-    // full one that :core:rclone contributes. Both are build outputs and both
-    // are gitignored; running rclone-android/tools/build-android.sh produces
-    // the pair. A terminal build made without it would package :core:rclone's
-    // full library instead — 20 MB larger, and correct, just not smaller.
-    sourceSets {
-        getByName("terminal") {
-            jniLibs.srcDir("${rootProject.projectDir}/rclone-android/jniLibs-terminal")
-        }
     }
 
     signingConfigs {
@@ -120,7 +99,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-
     buildFeatures {
         compose = true
         buildConfig = true
@@ -144,20 +122,10 @@ android {
         }
         jniLibs {
             useLegacyPackaging = true
-            // #510: the terminal flavour ships a libgojni.so built without
-            // rclone (see rclone-android/tools/build-android.sh) — ~8 MB
-            // against ~28 MB, keeping tailscale and WireGuard.
-            //
-            // gomobile always names its output libgojni.so, so the two cannot
-            // be told apart by name and both reach the merge: the app's own
-            // flavour source set, and :core:rclone's copy of the full one.
-            // pickFirsts resolves that in the app's favour. An exclude cannot
-            // do this job — the pattern would match both and leave the flavour
-            // with no Go library at all.
-            //
-            // The full flavour has no app-level copy, so it takes
-            // :core:rclone's unchanged.
-            pickFirsts += "**/libgojni.so"
+            excludes += setOf(
+                "**/libvmlinux.so", "**/libuml-stub.so",
+                "**/libuml-passt.so", "**/libuml-net.so",
+            )
         }
     }
 
@@ -195,65 +163,12 @@ androidComponents {
     // native payload. Excluded here rather than on the flavour because
     // ProductFlavor has no packaging block.
     //
-    // The modules stay on the compile classpath and are simply inert, which
-    // works because each entry point already degrades when its library is
-    // absent — and did so before this flavour existed:
-    //   WaylandBridge catches UnsatisfiedLinkError and reports available =
-    //     false; every call site checks it before any native call.
-    //   FfmpegExecutor.isAvailable() tests canExecute() on both binaries,
-    //     and the SFTP UI reads it as ffmpegAvailable.
-    // So this rides existing contracts rather than inventing failure modes.
-    // BuildConfig.DESKTOP hides the entry points so nothing offers a feature
-    // that cannot run.
-    onVariants { variant ->
-        val features = variant.productFlavors.firstOrNull { it.first == "features" }?.second
-        if (features != "terminal" && features != "storage") return@onVariants
+    onVariants(selector().withFlavor("features" to "terminal")) { variant ->
         variant.packaging.jniLibs.excludes.addAll(
             // Remote desktop transports
             "**/librdp_transport.so",
             "**/libspice_transport.so",
-            // Native Wayland compositor + GPU renderer
-            "**/liblabwc_android.so",
-            "**/libvirgl_render_server.so",
-            "**/libvirgl_test_server.so",
-            "**/libxwayland_wrapper.so",
-            "**/libbenchmark_gles.so",
-            // Media conversion, preview and streaming. None of the native
-            // libraries kept in terminal or storage link against libc++_shared.so
-            // (verified with llvm-readelf -d across all 15 libraries; only
-            // FFmpeg/x265 in :core:ffmpeg pulls it in, #834).
-            "**/libc++_shared.so",
-            "**/libffmpeg.so",
-            "**/libffprobe.so",
-            "**/libavcodec.so",
-            "**/libavdevice.so",
-            "**/libavfilter.so",
-            "**/libavformat.so",
-            "**/libavutil.so",
-            "**/libswresample.so",
-            "**/libswscale.so",
-            // UML guest transport (kernel is 79 MB; NativeFeatures.uml gates
-            // the UI — see core/local/fetch-uml.sh). libuml-net.so is
-            // CMake-built in every variant, so it must be excluded too.
-            "**/libvmlinux.so",
-            "**/libuml-stub.so",
-            "**/libuml-passt.so",
-            "**/libuml-net.so",
         )
-        if (features == "terminal") {
-            variant.packaging.jniLibs.excludes.addAll(
-                // #834: On-device RapidOCR + ONNX Runtime (~28.2 MB APK with
-                // models; NativeFeatures.ocr hides terminal attach OCR rows).
-                "**/libonnxruntime.so",
-                "**/libonnxruntime4j_jni.so",
-                // #834: Foreign-arch qemu-user loaders (~2.9 MB APK / 14 MB
-                // disk; ProotManager.qemuLoaderAvailable hides foreign-arch
-                // distros while native-ABI PRoot distros continue to work).
-                "**/libqemu_x86_64.so",
-                "**/libqemu_aarch64.so",
-                "**/libqemu_arm.so",
-            )
-        }
     }
 
     onVariants { variant ->
@@ -346,11 +261,7 @@ androidComponents {
         val abiCode = abiCodes[abi]
         val base = android.defaultConfig.versionCode ?: 0
         val versionName = android.defaultConfig.versionName
-        val suffix = when (features) {
-            "terminal" -> "-terminal"
-            "storage" -> "-storage"
-            else -> ""
-        }
+        val suffix = if (features == "terminal") "-terminal" else ""
         variant.outputs.forEach { output ->
             if (abiCode != null) {
                 output.versionCode.set(base * 10 + abiCode)
@@ -368,12 +279,7 @@ dependencies {
     implementation(project(":core:ssh"))
     implementation(project(":core:security"))
     implementation(project(":core:data"))
-    implementation(project(":core:reticulum"))
 
-    // Native Kotlin Reticulum transport (rnsh-kt + reticulum-kt)
-    implementation("tech.torlando:rnsh-core:0.1.0-SNAPSHOT")
-    implementation("network.reticulum:rns-core:0.1.0-SNAPSHOT")
-    implementation("network.reticulum:rns-interfaces:0.1.0-SNAPSHOT")
     implementation(project(":core:mosh"))
     implementation(project(":core:et"))
     implementation(project(":core:btserial"))
@@ -382,20 +288,13 @@ dependencies {
     implementation(project(":core:telnet"))
     implementation(project(":core:vnc"))
     implementation(project(":core:rdp"))
-    if (providers.gradleProperty("enablePrns").orNull == "true") {
-        implementation(project(":core:prns"))
-    }
     implementation(project(":core:spice"))
     implementation(project(":core:glkvm"))
     implementation(project(":core:smb"))
-    implementation(project(":core:rclone"))
-    implementation(project(":core:ffmpeg"))
     implementation(project(":core:fido"))
     implementation(project(":core:usb"))
-    implementation(project(":core:local"))
-    implementation(project(":core:wayland"))
     implementation(project(":core:terminal-haven"))
-    // Direct termlib pull-in so the MCP agent transport can name termlib
+
     // public types (TerminalEmulator, ScrollController, SelectionController,
     // SelectionRange, AgentSnapshot) by class. core:terminal-haven uses
     // `implementation(libs.termlib)` so the dependency doesn't leak.
@@ -403,21 +302,14 @@ dependencies {
     implementation(project(":core:stepca"))
     implementation(project(":core:tunnel"))
     implementation(project(":core:knock"))
-    implementation(project(":core:mcp"))
     implementation(project(":core:spa"))
-    implementation(project(":core:scan"))
 
     implementation(project(":feature:connections"))
     implementation(project(":feature:terminal"))
     implementation(project(":feature:sftp"))
-    implementation(project(":feature:mail"))
-    implementation(project(":feature:chat"))
-    implementation(project(":core:mail"))
-    implementation(project(":core:openai"))
     implementation(project(":feature:keys"))
     implementation(project(":feature:settings"))
     implementation(project(":feature:editor"))
-    implementation(project(":feature:imagetools"))
     implementation(project(":feature:preview"))
     implementation(project(":feature:vnc"))
     implementation(project(":feature:rdp"))
@@ -467,31 +359,4 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
-}
-
-// The UML guest's recovery rootfs (Alpine minirootfs + ddrescue/nbd/mtools,
-// docs/features/usb-recovery-live.md) is fetched at build time the same way
-// the transport binaries are in :core:local. It cannot be committed:
-// fdroidserver's source scan hard-errors on gzip files in the tree, which is
-// how every F-Droid build from versionCode 8431 on failed. Files produced
-// during the build are not scanned. Skippable with -PskipUml; a file already
-// in place is left alone, so offline builds work via UML_RELEASE_MIRROR=file://.
-val fetchUmlRootfs by tasks.registering(Exec::class) {
-    val script = file("fetch-uml-rootfs.sh")
-    val targetAbi = providers.gradleProperty("targetAbi").orNull
-    inputs.file(script)
-    outputs.file(file("src/full/assets/uml/rootfs-aarch64.ext4.gz"))
-    onlyIf {
-        val abiWanted = targetAbi == null || targetAbi == "arm64"
-        !project.hasProperty("skipUml") && abiWanted
-    }
-
-    workingDir = projectDir
-    commandLine("bash", script.absolutePath)
-    if (project.hasProperty("skipUml"))
-        environment("SKIP_UML", "1")
-}
-
-tasks.named("preBuild") {
-    dependsOn(fetchUmlRootfs)
 }

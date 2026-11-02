@@ -1341,7 +1341,7 @@ class BackupService @Inject constructor(
             "tasker_plugin_secret",
             LAST_IMPORTED_BACKUP_CREATED_AT_KEY,
             sh.haven.core.data.preferences.ChatMcpServerConfig.PREF_KEY_NAME,
-            sh.haven.core.data.preferences.ChatHavenMcpConfig.TOKEN_PREF_KEY_NAME,
+            "chat_haven_mcp_token",
         )
 
         /**

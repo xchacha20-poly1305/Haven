@@ -25,6 +25,7 @@ android {
 
 dependencies {
     implementation(libs.core.ktx)
+    implementation(libs.shizuku.api)
     implementation(libs.tink.android)
     implementation(libs.biometric)
     implementation(libs.bouncycastle)
