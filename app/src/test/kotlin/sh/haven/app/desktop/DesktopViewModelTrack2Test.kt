@@ -19,16 +19,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import sh.haven.app.usb.UsbDriveVmManager
-import sh.haven.core.data.agent.AgentUiCommandBus
+import sh.haven.core.data.navigation.UiCommandBus
 import sh.haven.core.data.db.entities.ConnectionProfile
 import sh.haven.core.data.desktop.DesktopSessionRegistry
 import sh.haven.core.data.desktop.DesktopStatus
 import sh.haven.core.data.preferences.UserPreferencesRepository
 import sh.haven.core.data.repository.ConnectionRepository
-import sh.haven.core.local.LocalSessionManager
-import sh.haven.core.local.ProotManager
-import sh.haven.core.local.SystemVmManager
 import sh.haven.core.ssh.SshSessionManager
 import sh.haven.core.tunnel.TunnelResolver
 import sh.haven.core.vnc.VncClient
@@ -41,15 +37,7 @@ class DesktopViewModelTrack2Test {
 
     private val testDispatcher = StandardTestDispatcher()
 
-    private val prootManager = mockk<ProotManager>(relaxed = true)
-    private val localSessionManager = mockk<LocalSessionManager>(relaxed = true)
-    private val commandBus = AgentUiCommandBus()
-    private val usbSessions = MutableStateFlow<Map<String, UsbDriveVmManager.Status>>(emptyMap())
-    private val usbDriveVmManager = mockk<UsbDriveVmManager>(relaxed = true)
-    private val umlDesktopState =
-        MutableStateFlow<Map<sh.haven.core.local.uml.UmlDesktopManager.Kind,
-            sh.haven.core.local.uml.UmlDesktopManager.DesktopState>>(emptyMap())
-    private val umlDesktopManager = mockk<sh.haven.core.local.uml.UmlDesktopManager>(relaxed = true)
+    private val commandBus = UiCommandBus()
     private val connectionRepository = mockk<ConnectionRepository>(relaxed = true)
     private val tunnelResolver = mockk<TunnelResolver>(relaxed = true)
     private val sshSessionManager = mockk<SshSessionManager>(relaxed = true)
@@ -61,11 +49,6 @@ class DesktopViewModelTrack2Test {
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
-        every { localSessionManager.prootManager } returns prootManager
-        every { prootManager.activeDistroId } returns "alpine-3.21"
-        every { usbDriveVmManager.sessions } returns usbSessions
-        every { umlDesktopManager.state } returns umlDesktopState
-        every { prootManager.state } returns MutableStateFlow(ProotManager.SetupState.Ready)
         every { preferencesRepository.verboseLoggingEnabled } returns flowOf(false)
 
         vm = DesktopViewModel(
@@ -77,16 +60,8 @@ class DesktopViewModelTrack2Test {
             connectionRepository = connectionRepository,
             tunnelResolver = tunnelResolver,
             portKnocker = mockk(relaxed = true),
-            agentUiCommandBus = commandBus,
-            localSessionManager = localSessionManager,
+            uiCommandBus = commandBus,
             desktopSessionRegistry = registry,
-            presentationManager = mockk(relaxed = true),
-            appWindowLauncher = mockk(relaxed = true),
-            appWindowShortcutManager = mockk(relaxed = true),
-            usbDriveVmManager = usbDriveVmManager,
-            umlRecoveryManager = mockk(relaxed = true),
-            systemVmManager = mockk<SystemVmManager>(relaxed = true),
-            umlDesktopManager = umlDesktopManager,
             tlsCertVerifier = mockk(relaxed = true),
             appContext = mockk(relaxed = true),
         )

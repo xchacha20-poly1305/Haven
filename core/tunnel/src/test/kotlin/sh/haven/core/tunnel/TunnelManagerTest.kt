@@ -27,6 +27,17 @@ import java.io.IOException
 class TunnelManagerTest {
 
     @Test
+    fun removedVpnConfigsFailBeforeOpeningAConnection() {
+        val factory = DefaultTunnelFactory(OkHttpClient())
+        for (type in TunnelConfigType.entries.filterNot { it == TunnelConfigType.CLOUDFLARE_ACCESS }) {
+            val error = assertThrows(IOException::class.java) {
+                factory.create(TunnelConfig(label = "legacy", type = type.name, configText = byteArrayOf()))
+            }
+            assertTrue(error.message.orEmpty().contains("VPN support has been removed"))
+        }
+    }
+
+    @Test
     fun acquireReturnsNullWhenConfigMissing() = runTest {
         val repo = mockk<TunnelConfigRepository>()
         coEvery { repo.getById("missing") } returns null
@@ -172,120 +183,7 @@ class TunnelManagerTest {
     }
 
     @Test
-    fun defaultFactoryRejectsNetbirdConfigWithoutSetupKey() {
-        // The parse guard in DefaultTunnelFactory runs before the native
-        // start, so a config saved without a usable setup key fails fast
-        // with an actionable message rather than a 60 s native failure.
-        // The guard fires before Context use, so a mock Context is enough.
-        val factory = DefaultTunnelFactory(mockk(), OkHttpClient(), TunnelAuthBroker(mockk()), mockk<SystemVpnAddressProbe>(relaxed = true))
-        val ex = assertThrows(IOException::class.java) {
-            factory.create(
-                TunnelConfig(
-                    id = "nb-broken",
-                    label = "nb",
-                    type = TunnelConfigType.NETBIRD.name,
-                    configText = "garbage".toByteArray(),
-                ),
-            )
-        }
-        assertTrue(ex.message!!.contains("setup key"))
-    }
-
-    @Test
-    fun anyconnectConfigReachesFactoryThroughManager() = runTest {
-        val repo = mockk<TunnelConfigRepository>()
-        coEvery { repo.getById("cfg-ac") } returns TunnelConfig(
-            id = "cfg-ac",
-            label = "corp vpn",
-            type = TunnelConfigType.ANYCONNECT.name,
-            configText = AnyConnectConfigBlob("vpn.example.com", "alice", "pw").encode(),
-        )
-        val factory = CountingFactory()
-        val manager = TunnelManager(repo, factory)
-
-        val tunnel = manager.acquire("cfg-ac", "p1")
-        assertSame(tunnel, manager.acquire("cfg-ac", "p2"))
-        assertEquals(1, factory.createCount)
-        assertEquals(TunnelConfigType.ANYCONNECT, factory.lastConfig?.typeEnum)
-    }
-
-    @Test
-    fun defaultFactoryRejectsAnyConnectConfigWithoutServer() {
-        // Parse guard runs before the native start (and before Context use).
-        val factory = DefaultTunnelFactory(mockk(), OkHttpClient(), TunnelAuthBroker(mockk()), mockk<SystemVpnAddressProbe>(relaxed = true))
-        val ex = assertThrows(IOException::class.java) {
-            factory.create(
-                TunnelConfig(
-                    id = "ac-broken",
-                    label = "ac",
-                    type = TunnelConfigType.ANYCONNECT.name,
-                    configText = """{"username":"alice"}""".toByteArray(),
-                ),
-            )
-        }
-        assertTrue(ex.message!!.contains("server or username"))
-    }
-
-    @Test
-    fun openvpnConfigReachesFactoryThroughManager() = runTest {
-        val repo = mockk<TunnelConfigRepository>()
-        coEvery { repo.getById("cfg-ovpn") } returns TunnelConfig(
-            id = "cfg-ovpn",
-            label = "office ovpn",
-            type = TunnelConfigType.OPENVPN.name,
-            configText = OpenVpnConfigBlob("client\ndev tun\nremote vpn.example.com 1194").encode(),
-        )
-        val factory = CountingFactory()
-        val manager = TunnelManager(repo, factory)
-
-        val tunnel = manager.acquire("cfg-ovpn", "p1")
-        assertSame(tunnel, manager.acquire("cfg-ovpn", "p2"))
-        assertEquals(1, factory.createCount)
-        assertEquals(TunnelConfigType.OPENVPN, factory.lastConfig?.typeEnum)
-        assertEquals(2, manager.dependentCount("cfg-ovpn"))
-    }
-
-    @Test
-    fun defaultFactoryRejectsOpenVpnConfigWithoutProfileText() {
-        val factory = DefaultTunnelFactory(mockk(), OkHttpClient(), TunnelAuthBroker(mockk()), mockk<SystemVpnAddressProbe>(relaxed = true))
-        val ex = assertThrows(IOException::class.java) {
-            factory.create(
-                TunnelConfig(
-                    id = "ovpn-broken",
-                    label = "ovpn",
-                    type = TunnelConfigType.OPENVPN.name,
-                    configText = """{"ovpnConfigText":"   "}""".toByteArray(),
-                ),
-            )
-        }
-        assertTrue(ex.message!!.contains("no profile text"))
-    }
-
-    @Test
-    fun deadTunnelIsEvictedAndRecreatedOnNextAcquire() = runTest {
-        val repo = mockk<TunnelConfigRepository>()
-        coEvery { repo.getById("cfg-ovpn") } returns TunnelConfig(
-            id = "cfg-ovpn",
-            label = "office ovpn",
-            type = TunnelConfigType.OPENVPN.name,
-            configText = OpenVpnConfigBlob("client\ndev tun\nremote vpn.example.com 1194").encode(),
-        )
-        val factory = CountingFactory()
-        val manager = TunnelManager(repo, factory)
-
-        val first = manager.acquire("cfg-ovpn", "p1") as FakeTunnel
-        first.isDead = true
-
-        val second = manager.acquire("cfg-ovpn", "p2") as FakeTunnel
-        assertTrue("dead cached tunnel must be closed when evicted", first.closed)
-        assertNotSame("dead cached tunnel must be replaced by a fresh instance", first, second)
-        assertEquals(2, factory.createCount)
-    }
-
-    @Test
     fun lingeringTunnelSurvivesLastReleaseAndIsReused() = runTest {
-        // "Stay connected": the AnyConnect-style tunnel outlives its last
-        // connection, and the next acquire gets the same (still signed-in) one.
         val repo = mockk<TunnelConfigRepository>()
         coEvery { repo.getById("cfg-A") } returns wgConfig("cfg-A")
         val factory = CountingFactory(linger = true)
@@ -332,206 +230,10 @@ class TunnelManagerTest {
         assertTrue(manager.live.value.isEmpty())
     }
 
-    @Test
-    fun yggdrasilWithUnderlayCarrierAutoAcquiresCarrierPassesSocksAndReleasesCleanly() = runTest {
-        val repo = mockk<TunnelConfigRepository>()
-        coEvery { repo.getById("cfg-wg") } returns wgConfig("cfg-wg")
-        coEvery { repo.getById("cfg-ygg") } returns TunnelConfig(
-            id = "cfg-ygg",
-            label = "home ygg",
-            type = TunnelConfigType.YGGDRASIL.name,
-            configText = YggdrasilConfigBlob(
-                peers = listOf("tls://192.168.0.180:9001"),
-                underlayTunnelId = "cfg-wg",
-            ).encode(),
-        )
-        val carrierSocks = java.net.InetSocketAddress("127.0.0.1", 41080)
-        val createdOrder = mutableListOf<Pair<String, java.net.InetSocketAddress?>>()
-        val createdTunnels = mutableMapOf<String, FakeTunnel>()
-        val factory = object : TunnelFactory {
-            override fun create(config: TunnelConfig): Tunnel = create(config, null)
-            override fun create(config: TunnelConfig, carrierSocksAddr: java.net.InetSocketAddress?): Tunnel {
-                createdOrder.add(config.id to carrierSocksAddr)
-                val t = FakeTunnel(
-                    socksAddr = if (config.id == "cfg-wg") carrierSocks else null,
-                )
-                createdTunnels[config.id] = t
-                return t
-            }
-        }
-        val manager = TunnelManager(repo, factory)
-
-        val overlay = manager.acquire("cfg-ygg", "p1")
-        assertNotNull(overlay)
-        assertEquals(listOf("cfg-wg" to null, "cfg-ygg" to carrierSocks), createdOrder)
-        assertEquals(1, manager.dependentCount("cfg-wg"))
-        assertEquals(1, manager.dependentCount("cfg-ygg"))
-
-        // Releasing p1 tears down cfg-ygg AND releases its underlay hold on cfg-wg.
-        manager.release("p1")
-        assertTrue(createdTunnels.getValue("cfg-ygg").closed)
-        assertTrue(createdTunnels.getValue("cfg-wg").closed)
-        assertEquals(0, manager.dependentCount("cfg-wg"))
-        assertEquals(0, manager.dependentCount("cfg-ygg"))
-    }
-
-    @Test
-    fun anyConnectWithUnderlayCarrierAutoAcquiresCarrierPassesSocksAndReleasesOnDisconnect() = runTest {
-        val repo = mockk<TunnelConfigRepository>()
-        coEvery { repo.getById("cfg-wg") } returns wgConfig("cfg-wg")
-        coEvery { repo.getById("cfg-ac") } returns TunnelConfig(
-            id = "cfg-ac",
-            label = "corp ac",
-            type = TunnelConfigType.ANYCONNECT.name,
-            configText = AnyConnectConfigBlob(
-                server = "vpn.internal.corp",
-                username = "alice",
-                password = "pw",
-                underlayTunnelId = "cfg-wg",
-            ).encode(),
-        )
-        val carrierSocks = java.net.InetSocketAddress("127.0.0.1", 41081)
-        val createdOrder = mutableListOf<Pair<String, java.net.InetSocketAddress?>>()
-        val createdTunnels = mutableMapOf<String, FakeTunnel>()
-        val factory = object : TunnelFactory {
-            override fun create(config: TunnelConfig): Tunnel = create(config, null)
-            override fun create(config: TunnelConfig, carrierSocksAddr: java.net.InetSocketAddress?): Tunnel {
-                createdOrder.add(config.id to carrierSocksAddr)
-                val t = FakeTunnel(
-                    lingerAfterRelease = config.id == "cfg-ac",
-                    socksAddr = if (config.id == "cfg-wg") carrierSocks else null,
-                )
-                createdTunnels[config.id] = t
-                return t
-            }
-        }
-        val manager = TunnelManager(repo, factory)
-
-        assertNotNull(manager.acquire("cfg-ac", "p1"))
-        assertEquals(listOf("cfg-wg" to null, "cfg-ac" to carrierSocks), createdOrder)
-        assertEquals(1, manager.dependentCount("cfg-wg"))
-
-        // Lingering AnyConnect keeps its carrier alive on last profile release,
-        // then releases the carrier cleanly when explicitly disconnected.
-        manager.release("p1")
-        assertFalse(createdTunnels.getValue("cfg-ac").closed)
-        assertFalse(createdTunnels.getValue("cfg-wg").closed)
-
-        assertTrue(manager.disconnect("cfg-ac"))
-        assertTrue(createdTunnels.getValue("cfg-ac").closed)
-        assertTrue(createdTunnels.getValue("cfg-wg").closed)
-        assertEquals(0, manager.dependentCount("cfg-wg"))
-    }
-
-    @Test
-    fun netbirdWithUnderlayCarrierAutoAcquiresCarrierPassesSocksAndReleasesOnRelease() = runTest {
-        val repo = mockk<TunnelConfigRepository>()
-        coEvery { repo.getById("cfg-wg") } returns wgConfig("cfg-wg")
-        coEvery { repo.getById("cfg-nb") } returns TunnelConfig(
-            id = "cfg-nb",
-            label = "home netbird",
-            type = TunnelConfigType.NETBIRD.name,
-            configText = NetbirdConfigBlob(
-                setupKey = "NBKEY-123",
-                managementURL = "https://netbird.internal.lan",
-                underlayTunnelId = "cfg-wg",
-            ).encode(),
-        )
-        val carrierSocks = java.net.InetSocketAddress("127.0.0.1", 41082)
-        val createdOrder = mutableListOf<Pair<String, java.net.InetSocketAddress?>>()
-        val createdTunnels = mutableMapOf<String, FakeTunnel>()
-        val factory = object : TunnelFactory {
-            override fun create(config: TunnelConfig): Tunnel = create(config, null)
-            override fun create(config: TunnelConfig, carrierSocksAddr: java.net.InetSocketAddress?): Tunnel {
-                createdOrder.add(config.id to carrierSocksAddr)
-                val t = FakeTunnel(
-                    socksAddr = if (config.id == "cfg-wg") carrierSocks else null,
-                )
-                createdTunnels[config.id] = t
-                return t
-            }
-        }
-        val manager = TunnelManager(repo, factory)
-
-        assertNotNull(manager.acquire("cfg-nb", "p1"))
-        assertEquals(listOf("cfg-wg" to null, "cfg-nb" to carrierSocks), createdOrder)
-        assertEquals(1, manager.dependentCount("cfg-wg"))
-        assertEquals(1, manager.dependentCount("cfg-nb"))
-
-        manager.release("p1")
-        assertTrue(createdTunnels.getValue("cfg-nb").closed)
-        assertTrue(createdTunnels.getValue("cfg-wg").closed)
-        assertEquals(0, manager.dependentCount("cfg-wg"))
-        assertEquals(0, manager.dependentCount("cfg-nb"))
-    }
-
-    @Test
-    fun underlayRejectsSelfRoutingMultiHopMissingCarrierAndRollsBackOnStartFailure() = runTest {
-        val repo = mockk<TunnelConfigRepository>()
-        coEvery { repo.getById("cfg-self") } returns TunnelConfig(
-            id = "cfg-self",
-            label = "self",
-            type = TunnelConfigType.YGGDRASIL.name,
-            configText = YggdrasilConfigBlob(peers = listOf("tls://h:1"), underlayTunnelId = "cfg-self").encode(),
-        )
-        coEvery { repo.getById("cfg-hop1") } returns TunnelConfig(
-            id = "cfg-hop1",
-            label = "hop1",
-            type = TunnelConfigType.YGGDRASIL.name,
-            configText = YggdrasilConfigBlob(peers = listOf("tls://h:1"), underlayTunnelId = "cfg-wg").encode(),
-        )
-        coEvery { repo.getById("cfg-hop2") } returns TunnelConfig(
-            id = "cfg-hop2",
-            label = "hop2",
-            type = TunnelConfigType.YGGDRASIL.name,
-            configText = YggdrasilConfigBlob(peers = listOf("tls://h:2"), underlayTunnelId = "cfg-hop1").encode(),
-        )
-        coEvery { repo.getById("cfg-missing-carrier") } returns TunnelConfig(
-            id = "cfg-missing-carrier",
-            label = "orphan",
-            type = TunnelConfigType.YGGDRASIL.name,
-            configText = YggdrasilConfigBlob(peers = listOf("tls://h:3"), underlayTunnelId = "gone").encode(),
-        )
-        coEvery { repo.getById("gone") } returns null
-        coEvery { repo.getById("cfg-wg") } returns wgConfig("cfg-wg")
-        coEvery { repo.getById("cfg-fail-overlay") } returns TunnelConfig(
-            id = "cfg-fail-overlay",
-            label = "broken overlay",
-            type = TunnelConfigType.YGGDRASIL.name,
-            configText = YggdrasilConfigBlob(peers = listOf("tls://h:4"), underlayTunnelId = "cfg-wg").encode(),
-        )
-
-        var wgTunnel: FakeTunnel? = null
-        val factory = object : TunnelFactory {
-            override fun create(config: TunnelConfig): Tunnel = create(config, null)
-            override fun create(config: TunnelConfig, carrierSocksAddr: java.net.InetSocketAddress?): Tunnel {
-                if (config.id == "cfg-fail-overlay") throw IOException("ygg start boom")
-                return FakeTunnel(socksAddr = java.net.InetSocketAddress("127.0.0.1", 41080)).also {
-                    if (config.id == "cfg-wg") wgTunnel = it
-                }
-            }
-        }
-        val manager = TunnelManager(repo, factory)
-
-        val selfErr = runCatching { manager.acquire("cfg-self", "p1") }.exceptionOrNull()
-        assertTrue("expected self-routing error, got $selfErr", selfErr?.message?.contains("itself") == true)
-
-        val hopErr = runCatching { manager.acquire("cfg-hop2", "p1") }.exceptionOrNull()
-        assertTrue("expected one-hop error, got $hopErr", hopErr?.message?.contains("one underlay hop") == true)
-
-        val missingErr = runCatching { manager.acquire("cfg-missing-carrier", "p1") }.exceptionOrNull()
-        assertTrue("expected missing carrier error, got $missingErr", missingErr?.message?.contains("carrier") == true)
-
-        val boomErr = runCatching { manager.acquire("cfg-fail-overlay", "p1") }.exceptionOrNull()
-        assertTrue(boomErr?.message?.contains("ygg start boom") == true)
-        assertEquals("failed overlay start must roll back carrier dependent", 0, manager.dependentCount("cfg-wg"))
-        assertTrue("carrier acquired only for failed overlay must close on rollback", wgTunnel?.closed == true)
-    }
-
     private fun wgConfig(id: String) = TunnelConfig(
         id = id,
         label = "test",
-        type = TunnelConfigType.WIREGUARD.name,
+        type = TunnelConfigType.CLOUDFLARE_ACCESS.name,
         configText = "[Interface]".toByteArray(),
     )
 

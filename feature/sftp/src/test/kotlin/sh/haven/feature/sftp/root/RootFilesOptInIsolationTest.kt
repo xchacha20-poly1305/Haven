@@ -23,8 +23,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import sh.haven.core.data.agent.AgentUiCommand
-import sh.haven.core.data.agent.AgentUiCommandBus
+import sh.haven.core.data.navigation.UiCommand
+import sh.haven.core.data.navigation.UiCommandBus
 import sh.haven.core.data.preferences.UserPreferencesRepository
 import sh.haven.core.data.repository.ConnectionRepository
 import sh.haven.feature.sftp.SftpViewModel
@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * 2. [SftpViewModel] hides `Root (/)` by default and never spawns `su` automatically,
  *    even after `rootFilesEnabled` is turned on, until `selectProfile("root")` is called.
  * 3. Turning `rootFilesEnabled` back off shuts down the worker and drops back to `"local"`.
- * 4. Agent UI bus commands targeting `"root"` are ignored even when `rootFilesEnabled` is true.
+ * 4. Navigation bus commands targeting `"root"` are ignored even when `rootFilesEnabled` is true.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RootFilesOptInIsolationTest {
@@ -85,14 +85,10 @@ class RootFilesOptInIsolationTest {
             moshSessionManager = mockk(relaxed = true),
             etSessionManager = mockk(relaxed = true),
             smbSessionManager = mockk(relaxed = true) { every { isProfileConnected(any()) } returns false },
-            rcloneSessionManager = mockk(relaxed = true) { every { isProfileConnected(any()) } returns false },
-            reticulumSessionManager = mockk(relaxed = true) { every { isProfileConnected(any()) } returns false },
-            reticulumTransport = mockk(relaxed = true),
-            rcloneClient = mockk(relaxed = true),
             connectionRepository = repo,
             appContext = mockk(relaxed = true),
         )
-        assertNull("TransportSelector must never expose RootFileBackend to MCP/Chat", selector.resolveFileBackend("root"))
+        assertNull("TransportSelector must never expose RootFileBackend to navigation callers", selector.resolveFileBackend("root"))
     }
 
     private suspend fun kotlinx.coroutines.test.TestScope.awaitUntil(
@@ -111,7 +107,7 @@ class RootFilesOptInIsolationTest {
     @Test
     fun `Root tab stays hidden when disabled and never auto-spawns su when enabled`() = runTest(dispatcher) {
         val rootEnabledFlow = MutableStateFlow(false)
-        val bus = MutableSharedFlow<AgentUiCommand>()
+        val bus = MutableSharedFlow<UiCommand>()
         val vm = buildViewModel(rootEnabledFlow, bus)
 
         vm.syncConnectedProfiles()
@@ -134,12 +130,11 @@ class RootFilesOptInIsolationTest {
         assertEquals("local", vm.activeProfileId.value)
         assertEquals("Enabling toggle alone must not spawn su", 0, spawnCount.get())
 
-        // Agent UI bus commands targeting "root" are rejected even while enabled.
-        bus.emit(AgentUiCommand.NavigateToSftpPath(profileId = "root", path = tmp.root.absolutePath))
-        bus.emit(AgentUiCommand.OpenInEditor(profileId = "root", path = "/etc/hosts"))
+        // Navigation bus commands targeting "root" are rejected even while enabled.
+        bus.emit(UiCommand.NavigateToSftpPath(profileId = "root", path = tmp.root.absolutePath))
         advanceUntilIdle()
         assertEquals("local", vm.activeProfileId.value)
-        assertEquals("Agent UI commands must never trigger su", 0, spawnCount.get())
+        assertEquals("Navigation commands must never trigger su", 0, spawnCount.get())
 
         // User explicitly selects Root (/) -> spawns daemon lazily and lists directory.
         val rootDir = tmp.newFolder("fake_root")
@@ -169,9 +164,9 @@ class RootFilesOptInIsolationTest {
 
     private fun buildViewModel(
         rootEnabledFlow: MutableStateFlow<Boolean>,
-        commandFlow: MutableSharedFlow<AgentUiCommand>,
+        commandFlow: MutableSharedFlow<UiCommand>,
     ): SftpViewModel {
-        val bus = mockk<AgentUiCommandBus>(relaxed = true)
+        val bus = mockk<UiCommandBus>(relaxed = true)
         every { bus.commands } returns commandFlow
         every { bus.takePendingSftpCommand() } returns null
 
@@ -204,32 +199,18 @@ class RootFilesOptInIsolationTest {
                 every { sessions } returns MutableStateFlow(emptyMap())
                 every { isProfileConnected(any()) } returns false
             },
-            rcloneSessionManager = mockk(relaxed = true) {
-                every { sessions } returns MutableStateFlow(emptyMap())
-                every { isProfileConnected(any()) } returns false
-            },
-            reticulumSessionManager = mockk(relaxed = true) {
-                every { sessions } returns MutableStateFlow(emptyMap())
-                every { isProfileConnected(any()) } returns false
-            },
-            rcloneClient = mockk(relaxed = true),
             repository = repo,
             connectionLogRepository = mockk(relaxed = true),
-            syncProfileRepository = mockk(relaxed = true) { every { observeAll() } returns flowOf(emptyList()) },
-            ageIdentityRepository = mockk(relaxed = true) { every { observeAll() } returns flowOf(emptyList()) },
+            ageIdentityRepository = mockk(relaxed = true),
+            sftpStreamServer = mockk(relaxed = true),
             preferencesRepository = prefs,
             transportSelector = selector,
-            ffmpegExecutor = mockk(relaxed = true),
-            hlsStreamServer = mockk(relaxed = true),
-            sftpStreamServer = mockk(relaxed = true),
             pasteQueueDao = mockk(relaxed = true) {
                 every { observeCountByStatus(any()) } returns flowOf(0)
                 every { observePendingBytes(any()) } returns flowOf(0L)
             },
-            agentUiCommandBus = bus,
+            uiCommandBus = bus,
             attachCoordinator = mockk(relaxed = true) { every { pendingRequest } returns MutableStateFlow(null); every { progress } returns MutableStateFlow(null) },
-            chatAttachBroker = mockk(relaxed = true) { every { pending } returns MutableStateFlow(false) },
-            servedFileTracker = mockk(relaxed = true) { every { active } returns MutableStateFlow(emptySet()) },
             rootFsClient = realClient,
             appContext = app,
         )

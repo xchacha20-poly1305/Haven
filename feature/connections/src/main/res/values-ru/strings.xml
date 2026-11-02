@@ -223,7 +223,6 @@
     <string name="connections_action_tunnels">Туннели</string>
     <string name="connections_action_reauthenticate">Пройти проверку заново</string>
     <string name="connections_action_cancel_oauth">Отменить OAuth</string>
-    <string name="connections_storage_connect_timeout">Тайм-аут подключения к хранилищу — см. Настройки → Журнал подключений</string>
 
     <string name="connections_hostkey_verify_hint">Прежде чем доверять, убедитесь, что этот отпечаток совпадает с ключом сервера.</string>
     <string name="connections_hostkey_changed_title">Ключ хоста изменился</string>
@@ -345,7 +344,6 @@
     <string name="connections_section_general">Общие</string>
     <string name="connections_section_local_shell">Локальная оболочка</string>
     <string name="connections_section_guest">Гостевая Linux</string>
-    <string name="connections_guest_desc">Запускает настоящее ядро Linux на этом устройстве, со своей корневой файловой системой и сетью. Корневая ФС распаковывается (~512 МБ) при первом использовании. Хост и учётные данные не нужны.</string>
     <string name="connections_section_cloud_storage">Облачное хранилище</string>
     <string name="connections_section_vnc">Настройки VNC</string>
     <string name="connections_section_rdp">Настройки RDP</string>
@@ -354,27 +352,16 @@
     <string name="connections_section_terminal">Терминал</string>
     <string name="connections_section_authentication">Аутентификация</string>
     <string name="connections_section_embedded_vnc">Встроенный VNC</string>
-    <string name="connections_section_reticulum">Reticulum</string>
     <string name="connections_section_routing">Маршрутизация</string>
-    <string name="connections_toggle_mcp_tunnel">Открыть доступ к MCP-серверу Haven</string>
-    <string name="connections_helper_mcp_tunnel">Открывает MCP Haven для каждого сеанса этого подключения — они обращаются к http://127.0.0.1:8730/mcp и (через loopback) пропускают сопряжение и согласие. Применяется при подключении. Для постоянного доступа без открытого сеанса назначьте его как Постоянное MCP-подключение в Настройки → Конечная точка агента.</string>
     <string name="connections_section_reconnect">Переподключение</string>
-    <string name="connections_local_shell_android_desc">Запускает встроенную оболочку Android (/system/bin/sh). Доступ к командам Android, файловой системе и root (если доступен).</string>
-    <string name="connections_local_shell_proot_desc">Запускает оболочку Alpine Linux локально через PRoot. При первом использовании загружает минимальный rootfs (~4 МБ). Root и сетевое подключение не нужны.</string>
     <string name="connections_dropdown_select_provider">Выберите поставщика…</string>
-    <string name="connections_helper_rclone_signin">Войдите через браузер при первом подключении.</string>
-    <string name="connections_helper_rclone_credentials">Введите данные учётной записи этого провайдера, затем нажмите «Настроить», чтобы сохранить и проверить удалённое хранилище.</string>
-    <string name="connections_rclone_configure">Настроить и проверить</string>
-    <string name="connections_rclone_configured_ok">Удалённое хранилище настроено и проверено.</string>
     <string name="connections_dropdown_select_ssh">Выберите SSH-подключение</string>
     <string name="connections_helper_add_ssh_first">Сначала добавьте SSH-подключение</string>
     <string name="connections_ai_route_section">Носитель маршрута ИИ</string>
     <string name="connections_ai_route_via_ssh">Через SSH</string>
-    <string name="connections_ai_route_via_reticulum">Через Reticulum</string>
     <string name="connections_field_ai_route_carrier">Соединение-носитель</string>
     <string name="connections_dropdown_select_carrier">Выберите соединение</string>
     <string name="connections_helper_ai_route">Маршрутизирует конечную точку через носитель: SSH открывает локальную переадресацию через сеанс носителя, Reticulum наводит мост по ячеистой сети. Для маршрутов Reticulum носитель должен быть подключён.</string>
-    <string name="connections_helper_add_reticulum_first">Сначала добавьте соединение Reticulum</string>
     <string name="connections_toggle_rdp_nla">Аутентификация на уровне сети (NLA)</string>
     <string name="connections_helper_mosh_required">Требуется mosh-server на удалённом хосте</string>
     <string name="connections_helper_et_required">Требуется etserver на удалённом хосте (порт %1$s)</string>
@@ -432,8 +419,6 @@
     <string name="connections_spa_host_blank">Хост пуст</string>
     <string name="connections_spa_success">Отправлен SPA-пакет %1$d байт за %2$d мс</string>
     <string name="connections_spa_failed">Сбой через %1$d мс: %2$s</string>
-    <string name="connections_agent_active">Агент активен</string>
-    <string name="connections_agent_activity">Активность агента</string>
     <string name="connections_pf_type_local">LOCAL</string>
     <string name="connections_pf_type_remote">REMOTE</string>
     <string name="connections_pf_type_dynamic">DYNAMIC (SOCKS5)</string>
@@ -461,7 +446,6 @@
     <string name="connections_pf_dynamic_explanation">SOCKS5-клиенты на вашем устройстве могут подключаться к %1$s:%2$s и запрашивать любой адрес. Каждый запрос открывает новый direct-tcpip-канал через SSH-сервер.</string>
     <string name="connections_pf_dynamic_port_fallback">&lt;порт&gt;</string>
     <string name="connections_hosts_discovered">Обнаружено хостов: %1$d</string>
-    <string name="connections_rclone_provider_cloud">Облако</string>
     <string name="connections_list_via">через %1$s</string>
     <string name="connections_auth_methods_title">Методы аутентификации</string>
     <string name="connections_auth_methods_description">Применяются по порядку в одном подключении — для серверов, требующих нескольких методов (напр. ключ + пароль, цепочки PAM/OTP).</string>
@@ -480,37 +464,13 @@
     <string name="connections_auth_confirm_otp_desc">Показывать сгенерированный код для подтверждения одним касанием вместо автоматической отправки.</string>
     <string name="connections_vm_copied_short">Скопировано</string>
     <string name="connections_vm_terminal_not_found">Приложение «Терминал» не найдено</string>
-    <string name="connections_mcp_badge">MCP</string>
-    <string name="connections_local_distro_label">Открыть в ОС</string>
     <string name="connections_local_share_storage_title">Открыть доступ к хранилищу устройства</string>
     <string name="connections_local_share_storage_description">Подключает общее хранилище в гостевой системе в /storage и /sdcard, чтобы она могла читать ваши файлы. Применяется ко всем локальным оболочкам при следующем запуске. Отключите, чтобы скрыть фото и загрузки от гостевой системы.</string>
-    <string name="connections_local_distro_active_default">Активный дистрибутив (по умолчанию)</string>
 
-    <string name="connections_section_openai">AI-эндпоинт</string>
-    <string name="connections_field_openai_host">Адрес сервера</string>
-    <string name="connections_field_openai_host_hint">IP, имя хоста или полный URL http://</string>
-    <string name="connections_field_openai_api_key">Ключ API (необязательно)</string>
-    <string name="connections_field_openai_api_key_hint">Отправляется как Bearer-токен. Для серверов без ключа оставьте пустым.</string>
-    <string name="connections_field_openai_path_prefix">Префикс пути (необязательно)</string>
-    <string name="connections_field_openai_path_prefix_hint">Вставляется перед /v1 — например /api</string>    <string name="connections_field_openai_protocol">Протокол</string>
-    <string name="connections_field_openai_protocol_hint">По умолчанию совместим с OpenAI; Ollama, Anthropic и Gemini меняют пути и авторизацию.</string>
 
-    <string name="connections_openai_url_preview">URL эндпоинта: %1$s</string>
     <!-- Email accounts (Proton / IMAP-SMTP) -->
     <string name="connections_section_email">Учётная запись email</string>
     <string name="connections_auth_method_proton_srp">ProtonMail SRP</string>
-    <string name="connections_email_provider_proton">Провайдер: ProtonMail</string>
-    <string name="connections_email_proton_unofficial_warning">Использует неофициальный API Proton. Он получен методом обратной разработки и нарушает условия Proton — учётная запись может быть ограничена по скорости или заблокирована. Действуйте на свой страх и риск.</string>
-    <string name="connections_field_email_address">Адрес email</string>
-    <string name="connections_field_email_password">Пароль</string>
-    <string name="connections_field_email_mailbox_password">Пароль почтового ящика (только в режиме двух паролей)</string>
-    <string name="connections_email_mailbox_password_hint">Оставьте пустым, если у вашей учётной записи Proton нет отдельного пароля почтового ящика.</string>
-    <string name="connections_email_2fa_hint">Если у учётной записи включена 2FA, привяжите её секрет TOTP в менеджере SSH-ключей / TOTP — он будет применяться автоматически.</string>
-    <string name="connections_email_provider_proton_short">ProtonMail</string>
-    <string name="connections_email_provider_imap_short">IMAP/SMTP</string>
-    <string name="connections_email_app_password_hint">Используйте свой пароль или пароль приложения, если провайдер этого требует (Fastmail, iCloud, Yahoo, Gmail/2FA).</string>
-    <string name="connections_email_preset_label">Шаблон провайдера</string>
-    <string name="connections_email_app_password_link">Создать пароль приложения для %1$s</string>
     <string name="connections_field_imap_server">Сервер IMAP</string>
     <string name="connections_field_smtp_server">Сервер SMTP</string>
     <string name="connections_field_smtp_server_help">Оставьте пустым, чтобы использовать сервер IMAP.</string>
@@ -528,10 +488,6 @@
     <string name="connections_deploy_password_hint">Оставьте пустым, чтобы развернуть с сохранённым ключом этого профиля. Пароль нужен только если сервер аутентифицирует по паролю (или для разблокировки парольной фразы ключа / промежуточного хоста).</string>
     <string name="connections_auth_key_picker">Ключ: %1$s ▾</string>
     <string name="connections_auth_key_only">✓ Использовать только этот ключ</string>
-    <string name="connections_mcp_active">Агент работает на этом подключении — нажмите, чтобы отключить для него MCP</string>
-    <string name="connections_mcp_disabled">MCP отключён для этого подключения — нажмите, чтобы включить</string>
-    <string name="connections_toggle_mcp_enabled">Разрешить агента MCP на этом подключении</string>
-    <string name="connections_helper_mcp_enabled">Когда выключено, инструменты ИИ-агента (MCP), нацеленные на это подключение, отклоняются. Подключение продолжает работать для вас как обычно.</string>
 
     <!-- Backfill 2026-07: strings added since the last i18n pass -->
     <string name="connections_android_shell_label">Нативная оболочка Android</string>
@@ -540,25 +496,12 @@
     <string name="connections_background_opacity_value">Непрозрачность: %1$d%%</string>
     <string name="connections_reveal_password_title">Показать сохранённый пароль</string>
     <string name="connections_reveal_password_subtitle">Подтвердите, что это вы, чтобы показать сохранённый пароль</string>
-    <string name="rclone_import_title">Импорт удалённых хранилищ rclone</string>
-    <string name="rclone_import_intro">Вставьте ваш rclone.conf из Linux или выберите файл. Удалённые хранилища (включая токены OAuth) импортируются как есть, поэтому перенастраивать их не нужно.</string>
-    <string name="rclone_import_pick_file">Выбрать rclone.conf…</string>
-    <string name="rclone_import_paste_label">Содержимое rclone.conf</string>
-    <string name="rclone_import_parse">Найти удалённые хранилища</string>
-    <string name="rclone_import_encrypted">Этот файл — конфигурация rclone, зашифрованная паролем. Выполните \"rclone config show\" на компьютере и вставьте расшифрованный вывод.</string>
-    <string name="rclone_import_already_added">уже добавлен</string>
-    <string name="rclone_import_no_type">без типа</string>
-    <string name="rclone_import_select_count">Импортировать хранилища (%1$d)</string>
-    <string name="rclone_import_done">Импортировано: %1$d, пропущено: %2$d, с ошибкой: %3$d.</string>
-    <string name="rclone_import_menu">Импорт конфигурации rclone…</string>
     <string name="rclone_import_already_added_overwrite">уже добавлено (отметьте для перезаписи)</string>
     <string name="rclone_import_orphaned_repair">есть в rclone.conf без карточки (будет восстановлено)</string>
     <string name="rclone_import_reset_button">Сбросить хранилище rclone…</string>
     <string name="rclone_import_reset_confirm">Удалить сохранённые подключения rclone и очистить rclone.conf? SSH-ключи и другие подключения останутся.</string>
     <string name="rclone_import_reset_done">Очищено подключений хранилища: %1$d, удалённых записей rclone.conf: %2$d.</string>
     <string name="connections_section_spice">Настройки SPICE</string>
-    <string name="connections_section_mcp">ИИ-агент (MCP)</string>
-    <string name="connections_rclone_configure_first">Нажмите «Настроить и проверить», чтобы сохранить это хранилище, прежде чем сохранять подключение.</string>
     <string name="connections_helper_spice_auth">SPICE использует один необязательный тикет/пароль. Оставьте пустым для сервера без тикета.</string>
     <string name="connections_auth_any_hardware_key">Любой аппаратный ключ (FIDO)</string>
     <string name="connections_deeplink_confirm_title">Подключиться?</string>
@@ -620,8 +563,6 @@
     <string name="connections_helper_persist_rediscovered_host">Обновлять профиль, когда локальный узел предъявляет тот же SSH-ключ хоста по новому адресу IPv4. Отключите, чтобы подключаться по найденному адресу только на время сеанса и сохранять настроенный хост (например, IP WireGuard).</string>
     <string name="connections_toggle_legacy_host_key_fallback">Повторить с устаревшим ключом хоста ssh-rsa</string>
     <string name="connections_helper_legacy_host_key_fallback">Если сервер предлагает только устаревший ключ хоста ssh-rsa (SHA-1), подключение повторяется один раз с добавлением этого алгоритма. Современные алгоритмы по-прежнему пробуются первыми, поэтому серверы с их поддержкой не затрагиваются. Отключите, чтобы завершать ошибкой вместо ослабления рукопожатия.</string>
-    <string name="connections_toggle_netbird_ssh_jwt">Вход NetBird SSH (JWT)</string>
-    <string name="connections_helper_netbird_ssh_jwt">Для серверов NetBird SSH, требующих входа: войдите с помощью своей учётной записи NetBird в браузере и используйте полученный токен как пароль SSH. Применяется только когда это соединение использует туннель NetBird.</string>
     <string name="connections_field_saved_password">Сохранённый пароль (SSH / sudo)</string>
     <string name="connections_helper_saved_password">Необязательно. Зашифрован в Android Keystore и используется для входа по паролю SSH и биометрической автоподстановки sudo в терминале.</string>
     <string name="connections_auth_banner_title">Аутентификация SSH</string>

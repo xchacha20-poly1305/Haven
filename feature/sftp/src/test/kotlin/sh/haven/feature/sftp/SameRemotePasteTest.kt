@@ -21,7 +21,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
-import sh.haven.core.data.agent.AgentUiCommandBus
+import sh.haven.core.data.navigation.UiCommandBus
 import sh.haven.core.data.db.PasteQueueDao
 import sh.haven.core.data.preferences.UserPreferencesRepository
 import sh.haven.core.ssh.ExecResult
@@ -60,7 +60,7 @@ class SameRemotePasteTest {
     }
 
     private fun newViewModel(withSshConnection: Boolean = true): SftpViewModel {
-        val bus = mockk<AgentUiCommandBus>(relaxed = true)
+        val bus = mockk<UiCommandBus>(relaxed = true)
         every { bus.commands } returns MutableSharedFlow()
         val prefs = mockk<UserPreferencesRepository>(relaxed = true)
         every { prefs.sftpSortMode } returns flowOf("NAME_ASC")
@@ -82,29 +82,15 @@ class SameRemotePasteTest {
                 every { sessions } returns MutableStateFlow(emptyMap())
                 every { isProfileConnected(any()) } returns false
             },
-            rcloneSessionManager = mockk(relaxed = true) {
-                every { sessions } returns MutableStateFlow(emptyMap())
-                every { isProfileConnected(any()) } returns false
-            },
-            reticulumSessionManager = mockk(relaxed = true) {
-                every { sessions } returns MutableStateFlow(emptyMap())
-                every { isProfileConnected(any()) } returns false
-            },
-            rcloneClient = mockk(relaxed = true),
             repository = mockk(relaxed = true),
             connectionLogRepository = mockk(relaxed = true),
-            syncProfileRepository = mockk(relaxed = true),
             ageIdentityRepository = mockk(relaxed = true),
+            sftpStreamServer = mockk(relaxed = true),
             preferencesRepository = prefs,
             transportSelector = mockk(relaxed = true),
-            ffmpegExecutor = mockk(relaxed = true),
-            hlsStreamServer = mockk(relaxed = true),
-            sftpStreamServer = mockk(relaxed = true),
             pasteQueueDao = pasteQueueDao,
-            agentUiCommandBus = bus,
+            uiCommandBus = bus,
             attachCoordinator = mockk(relaxed = true),
-            chatAttachBroker = mockk(relaxed = true),
-            servedFileTracker = mockk(relaxed = true),
             rootFsClient = mockk(relaxed = true),
             appContext = app,
         ).also { it.backendOverride = { fakeBackend } }

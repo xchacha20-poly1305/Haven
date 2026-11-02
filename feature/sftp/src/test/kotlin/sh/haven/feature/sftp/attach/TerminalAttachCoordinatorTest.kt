@@ -45,7 +45,7 @@ class TerminalAttachCoordinatorTest {
         coEvery { connectionRepository.getById("p1") } returns profile
         every { transportSelector.resolve(profile) } returns TransportSelector.Resolution(transport)
         coEvery { transport.upload(any(), any(), any(), any()) } just runs
-        coordinator = TerminalAttachCoordinator(transportSelector, mockk(relaxed = true), connectionRepository, context)
+        coordinator = TerminalAttachCoordinator(transportSelector, connectionRepository, context)
     }
 
     private fun file(name: String) =
@@ -61,7 +61,7 @@ class TerminalAttachCoordinatorTest {
         val request = coordinator.pendingRequest.first { it != null }!!
         onRequest(request)
         if (folder == null) coordinator.cancel()
-        else coordinator.confirmFolder("p1", isRclone = false, rcloneRemote = null, folderPath = folder)
+        else coordinator.confirmFolder("p1", folderPath = folder)
         return result.await()
     }
 

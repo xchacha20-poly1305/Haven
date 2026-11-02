@@ -71,12 +71,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: false
-      # Unit tests don't compile the Wayland native build, so we skip
-      # `wayland-android` entirely — its freedesktop submodule chain
-      # (cairo, mesa-drm, fontconfig, libinput) goes through
-      # gitlab.freedesktop.org which intermittently 5xxs and breaks
-      # this job for non-test reasons. The build job below still does
-      # the full recursive init.
       - uses: ./.github/actions/init-submodules-with-retry
         with:
           paths: |
@@ -84,9 +78,6 @@ jobs:
             mosh-kotlin
             et-kotlin
             spice-kotlin
-            reticulum-kt
-            rnsh-kt
-            build-proot/proot-termux
       - uses: ./.github/actions/setup-toolchain
       - name: Run release unit tests
         # Same gating set as ci.yml: name :app:testArm64FullDebugUnitTest
@@ -96,9 +87,7 @@ jobs:
         # fixed upstream and the suite passes on a fixed sshlib pin.
         run: >-
           ./gradlew testDebugUnitTest :app:testArm64FullDebugUnitTest
-          -PskipWaylandNatives=true
           -PskipFfmpegNatives=true
-          -PskipUml=true
         env:
           GH_TOKEN: ${{ github.token }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -109,7 +98,7 @@ jobs:
   # armv7/x64 are filled nightly by release-nightly.yml for the latest tag,
   # so the common-case publish is not hostage to rare-ABI flakes and fewer
   # parallel jobs run per release. The per-ABI build (full APK+AAB, terminal
-  # APK, storage APK, with the daemon-restart memory pattern) lives in
+  # APK, with the daemon-restart memory pattern) lives in
   # build-release-abi.yml, shared with the nightly workflow.
   build:
     needs: [verify-ci, test]
@@ -206,22 +195,11 @@ jobs:
           carries. If in doubt, take this one.
 
           **`haven-<version>-<abi>-terminal-release.apk`** — the same app with the
-          desktop, media and rclone cloud-storage parts left out, for people who
-          only use Haven for SSH, terminals and SFTP files. The smallest build.
-          It drops RDP and SPICE remote desktop, the native Wayland desktop,
-          ffmpeg (no media conversion or video previews/streaming) and rclone
-          (no Filen/Mega/Google Drive cloud storage). VNC is kept, so a Linux
-          desktop running inside Haven's guest still works.
+          RDP and SPICE transports omitted. It is intended for SSH, terminals,
+          and file browsing. VNC remains available.
 
-          **`haven-<version>-<abi>-storage-release.apk`** — the terminal build plus
-          rclone cloud storage (Filen, Mega, Google Drive and the other rclone
-          remotes), still without the desktop and media parts. For people who want
-          remote storage in a small app without the full desktop payload.
-
-          All three are signed with the same key and carry the same version number,
-          so you can install any over another without losing connections, keys or
-          your Linux guest. The shared version number does mean an updater will not
-          offer to move you between them — switching is a deliberate download.
+          Both are signed with the same key and carry the same version number,
+          so switching builds preserves connections, keys, and settings.
 
           `<abi>` is your device's CPU: `arm64` for essentially every modern phone,
           `armv7` for older 32-bit devices, `x64` for emulators.

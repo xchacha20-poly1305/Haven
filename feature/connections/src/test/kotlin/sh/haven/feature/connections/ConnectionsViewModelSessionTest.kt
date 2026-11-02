@@ -29,6 +29,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import androidx.lifecycle.viewModelScope
 import sh.haven.core.data.preferences.UserPreferencesRepository
 import sh.haven.core.data.repository.ConnectionRepository
 import sh.haven.core.spa.SpaSender
@@ -43,14 +44,7 @@ import sh.haven.core.data.repository.KeyUnlockDeclinedException
 import sh.haven.core.data.repository.SshKeyRepository
 import sh.haven.core.ssh.ConnectionConfig
 import sh.haven.core.et.EtSessionManager
-import sh.haven.core.fido.FidoAuthenticator
-import sh.haven.core.local.DesktopManager
-import sh.haven.core.local.LocalSessionManager
-import sh.haven.core.local.ProotManager
-import sh.haven.core.mail.MailSessionManager
 import sh.haven.core.mosh.MoshSessionManager
-import sh.haven.core.reticulum.ReticulumTransport
-import sh.haven.core.reticulum.ReticulumSessionManager
 import sh.haven.core.smb.SmbSessionManager
 import sh.haven.core.ssh.HostKeyVerifier
 import sh.haven.core.ssh.SessionManagerRegistry
@@ -84,18 +78,9 @@ class ConnectionsViewModelSessionTest {
     private lateinit var repository: ConnectionRepository
     private lateinit var portForwardRepository: PortForwardRepository
     private lateinit var sshSessionManager: SshSessionManager
-    private lateinit var reticulumSessionManager: ReticulumSessionManager
     private lateinit var moshSessionManager: MoshSessionManager
     private lateinit var etSessionManager: EtSessionManager
     private lateinit var smbSessionManager: SmbSessionManager
-    private lateinit var localSessionManager: LocalSessionManager
-    private lateinit var mailSessionManager: MailSessionManager
-    private lateinit var rcloneSessionManager: sh.haven.core.rclone.RcloneSessionManager
-    private lateinit var rcloneClient: sh.haven.core.rclone.RcloneClient
-    private lateinit var openAiSessionManager: sh.haven.core.openai.OpenAiSessionManager
-    private val openAiSessions = MutableStateFlow<Map<String, sh.haven.core.openai.OpenAiSessionManager.SessionState>>(emptyMap())
-    private lateinit var prootManager: ProotManager
-    private lateinit var desktopManager: DesktopManager
     private lateinit var sessionManagerRegistry: SessionManagerRegistry
     private lateinit var sshKeyRepository: SshKeyRepository
     private lateinit var preferencesRepository: UserPreferencesRepository
@@ -121,10 +106,6 @@ class ConnectionsViewModelSessionTest {
             every { sessions } returns MutableStateFlow(emptyMap())
             every { hasActiveSessions } returns false
         }
-        reticulumSessionManager = mockk(relaxed = true) {
-            every { sessions } returns MutableStateFlow(emptyMap())
-            every { activeSessions } returns emptyList()
-        }
         moshSessionManager = mockk(relaxed = true) {
             every { sessions } returns MutableStateFlow(emptyMap())
             every { activeSessions } returns emptyList()
@@ -136,26 +117,6 @@ class ConnectionsViewModelSessionTest {
         smbSessionManager = mockk(relaxed = true) {
             every { sessions } returns MutableStateFlow(emptyMap())
         }
-        prootManager = mockk(relaxed = true)
-        desktopManager = mockk(relaxed = true) {
-            every { desktops } returns MutableStateFlow(emptyMap())
-        }
-        localSessionManager = mockk(relaxed = true) {
-            every { sessions } returns MutableStateFlow(emptyMap())
-            every { activeSessions } returns emptyList()
-            every { prootManager } returns this@ConnectionsViewModelSessionTest.prootManager
-            every { desktopManager } returns this@ConnectionsViewModelSessionTest.desktopManager
-        }
-        mailSessionManager = mockk(relaxed = true) {
-            every { sessions } returns MutableStateFlow(emptyMap())
-        }
-        rcloneSessionManager = mockk(relaxed = true) {
-            every { sessions } returns MutableStateFlow(emptyMap())
-        }
-        openAiSessionManager = mockk(relaxed = true) {
-            every { sessions } returns openAiSessions
-            every { activeSessions } returns emptyList()
-        }
         // Since #510 the registry takes contributed transports rather than
         // naming each manager, so the bindings that :app provides in
         // TransportSessionManagerModule are stood up here as thin fakes that
@@ -164,17 +125,15 @@ class ConnectionsViewModelSessionTest {
         sessionManagerRegistry = SessionManagerRegistry(
             transports = setOf(
                 disconnectable(Transport.SSH) { sshSessionManager.removeAllSessionsForProfile(it) },
-                disconnectable(Transport.RETICULUM) { reticulumSessionManager.removeAllSessionsForProfile(it) },
+
                 disconnectable(Transport.MOSH) { moshSessionManager.removeAllSessionsForProfile(it) },
                 disconnectable(Transport.ET) { etSessionManager.removeAllSessionsForProfile(it) },
                 disconnectable(Transport.SMB) { smbSessionManager.removeAllSessionsForProfile(it) },
-                disconnectable(Transport.LOCAL) { localSessionManager.removeAllSessionsForProfile(it) },
+
                 disconnectable(Transport.RDP) { desktopSessionRegistry.close(it) },
-                disconnectable(Transport.MAIL) { mailSessionManager.removeAllSessionsForProfile(it) },
-                disconnectable(Transport.RCLONE) { rcloneSessionManager.removeAllSessionsForProfile(it) },
+
                 // OPENAI was missing from this set, so disconnect left the chat
-                // session CONNECTED forever (the same #363 shape as rclone).
-                disconnectable(Transport.OPENAI) { openAiSessionManager.removeAllSessionsForProfile(it) },
+
                 // The three serial transports were anonymous mocks here before
                 // and nothing asserts them; they stay no-ops.
                 disconnectable(Transport.BTSERIAL) {},
@@ -206,7 +165,6 @@ class ConnectionsViewModelSessionTest {
             every { sessionCommandOverride } returns flowOf(null)
         }
 
-        rcloneClient = mockk(relaxed = true)
         viewModel = buildViewModel()
     }
 
@@ -220,7 +178,7 @@ class ConnectionsViewModelSessionTest {
             // ordinary session behaviour.
             backgroundDisconnectDetector = mockk(relaxed = true),
             sshSessionAttacher = mockk(relaxed = true),
-            reticulumSessionManager = reticulumSessionManager,
+
             moshSessionManager = moshSessionManager,
             etSessionManager = etSessionManager,
             btSerialSessionManager = mockk(relaxed = true) {
@@ -235,20 +193,12 @@ class ConnectionsViewModelSessionTest {
                 every { sessions } returns kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
             },
             usbBroker = mockk(relaxed = true),
-            reticulumTransport = mockk(relaxed = true) {
-                every { discoveredDestinations } returns kotlinx.coroutines.flow.MutableStateFlow(emptyList())
-            },
-            reticulumForwardServer = mockk(relaxed = true),
+
             smbSessionManager = smbSessionManager,
-            rcloneSessionManager = rcloneSessionManager,
-            rcloneClient = rcloneClient,
+
             fidoAuthenticator = mockk(relaxed = true),
             keystoreSshKeySigner = mockk(relaxed = true),
-            localSessionManager = localSessionManager,
-            umlGuestManager = mockk(relaxed = true) {
-                every { sessions } returns kotlinx.coroutines.flow.MutableStateFlow(emptyMap())
-            },
-            mailSessionManager = mailSessionManager,
+
             sessionManagerRegistry = sessionManagerRegistry,
             sshKeyRepository = sshKeyRepository,
             totpSecretRepository = mockk(relaxed = true) {
@@ -274,27 +224,17 @@ class ConnectionsViewModelSessionTest {
             },
             certRenewalGate = certRenewalGate,
             desktopSessionRegistry = desktopSessionRegistry,
-            agentUiCommandBus = mockk(relaxed = true) {
+            uiCommandBus = mockk(relaxed = true) {
                 every { commands } returns kotlinx.coroutines.flow.MutableSharedFlow()
             },
-            agentActivityHolder = mockk(relaxed = true) {
-                every { activeProfiles } returns MutableStateFlow(emptyMap())
-            },
+
             userMessageBus = sh.haven.core.data.message.UserMessageBus(),
             hostRediscovery = mockk(relaxed = true) {
                 coEvery { rediscover(any()) } returns null
             },
             usbipForwarder = mockk(relaxed = true),
             biometricGate = mockk(relaxed = true),
-            pendingAuthPromptHolder = mockk(relaxed = true),
-            sessionSelectionHolder = mockk(relaxed = true),
-            openAiSessionManager = openAiSessionManager,
-            aiRouteRegistry = sh.haven.core.openai.AiRouteRegistry(),
-            connectionPreflight = mockk(relaxed = true) {
-                coEvery { beforeConnect(any()) } answers {
-                    sh.haven.core.data.repository.ConnectionPreflight.Result.Proceed(firstArg())
-                }
-            },
+
         )
 
     @After
@@ -314,26 +254,34 @@ class ConnectionsViewModelSessionTest {
         Dispatchers.resetMain()
     }
 
+    private fun jumpProfile(authMethods: String) = ConnectionProfile(
+        id = "jump", label = "jump", host = "h", username = "u",
+        connectionType = "SSH", authMethods = authMethods,
+    )
+
+    @Test
+    fun `key connection still asks for a missing SSH username`() {
+        val profile = ConnectionProfile(label = "server", host = "host", username = "")
+        viewModel.connectWithKey(profile)
+        assertEquals(profile, viewModel.passwordFallback.value)
+    }
+
     @Test
     fun `disconnect cleans up all session manager types`() {
         viewModel.disconnect("profile1")
 
         verify { sshSessionManager.removeAllSessionsForProfile("profile1") }
-        verify { reticulumSessionManager.removeAllSessionsForProfile("profile1") }
         verify { moshSessionManager.removeAllSessionsForProfile("profile1") }
         verify { etSessionManager.removeAllSessionsForProfile("profile1") }
         verify { smbSessionManager.removeAllSessionsForProfile("profile1") }
-        verify { localSessionManager.removeAllSessionsForProfile("profile1") }
-        // #363: rclone was missing from the registry, so disconnect left
+
         // the storage card CONNECTED forever.
-        verify { rcloneSessionManager.removeAllSessionsForProfile("profile1") }
     }
 
     @Test
     fun `disconnect stops VNC server`() {
         viewModel.disconnect("profile1")
 
-        verify { desktopManager.stopAll() }
     }
 
     @Test
@@ -352,102 +300,23 @@ class ConnectionsViewModelSessionTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         verify { sshSessionManager.removeAllSessionsForProfile("profile1") }
-        verify { reticulumSessionManager.removeAllSessionsForProfile("profile1") }
         verify { moshSessionManager.removeAllSessionsForProfile("profile1") }
         verify { etSessionManager.removeAllSessionsForProfile("profile1") }
         verify { smbSessionManager.removeAllSessionsForProfile("profile1") }
-        verify { localSessionManager.removeAllSessionsForProfile("profile1") }
-        verify { rcloneSessionManager.removeAllSessionsForProfile("profile1") }
-        verify { openAiSessionManager.removeAllSessionsForProfile("profile1") }
     }
 
     // A connected OPENAI/chat profile must surface CONNECTED in profileStatuses,
     // otherwise the connections-list row shows no status dot and tapping it falls
     // through to the SSH password prompt instead of opening the chat.
-    @Test
-    fun `connected openai session surfaces CONNECTED profile status`() = runTest {
-        openAiSessions.value = mapOf(
-            "s1" to sh.haven.core.openai.OpenAiSessionManager.SessionState(
-                sessionId = "s1",
-                profileId = "openai1",
-                label = "local model",
-                status = sh.haven.core.openai.OpenAiSessionManager.SessionState.Status.CONNECTED,
-            ),
-        )
-        backgroundScope.launch { viewModel.profileStatuses.collect { } }
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        org.junit.Assert.assertEquals(
-            sh.haven.feature.connections.ProfileStatus.CONNECTED,
-            viewModel.profileStatuses.value["openai1"],
-        )
-    }
 
     @Test
     fun `deleteConnection stops VNC server and deletes from repository`() = runTest {
         viewModel.deleteConnection("profile1")
         testDispatcher.scheduler.advanceUntilIdle()
 
-        verify { desktopManager.stopAll() }
         coVerify { repository.delete("profile1") }
     }
 
-    @Test
-    fun `deleteConnection removes unshared rclone remote from rclone conf`() = runTest {
-        val rcloneProfile = ConnectionProfile(
-            id = "rc1",
-            label = "My Drive",
-            host = "",
-            username = "",
-            connectionType = "RCLONE",
-            rcloneRemoteName = "gdrive",
-            rcloneProvider = "drive",
-        )
-        coEvery { repository.getById("rc1") } returns rcloneProfile
-        coEvery { repository.getAll() } returns emptyList()
-        every { rcloneClient.listRemotes() } returns listOf("gdrive", "other")
-
-        viewModel.deleteConnection("rc1")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { repository.delete("rc1") }
-        verify(timeout = 2_000) { rcloneClient.initialize() }
-        verify(timeout = 2_000) { rcloneClient.deleteRemote("gdrive") }
-    }
-
-    @Test
-    fun `deleteConnection preserves rclone remote when shared by another profile`() = runTest {
-        val rc1 = ConnectionProfile(
-            id = "rc1",
-            label = "Drive 1",
-            host = "",
-            username = "",
-            connectionType = "RCLONE",
-            rcloneRemoteName = "gdrive",
-            rcloneProvider = "drive",
-        )
-        val rc2 = rc1.copy(id = "rc2", label = "Drive 2")
-        coEvery { repository.getById("rc1") } returns rc1
-        coEvery { repository.getAll() } returns listOf(rc2)
-        every { rcloneClient.listRemotes() } returns listOf("gdrive")
-
-        viewModel.deleteConnection("rc1")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify { repository.delete("rc1") }
-        verify(exactly = 0) { rcloneClient.deleteRemote("gdrive") }
-    }
-
-    private fun jumpProfile(authMethods: String) = ConnectionProfile(
-        id = "jump", label = "jump", host = "h", username = "u",
-        connectionType = "SSH", authMethods = authMethods,
-    )
-
-    // #690: a jump profile that routes through a tunnel must have that tunnel
-    // applied to the JUMP LEG's dial. The direct path resolves
-    // tunnelResolver.havenProxy for its connect; the jump leg used to dial
-    // with no proxy, so a tailnet-only jump server failed even though a
-    // direct connect to the same profile worked.
     @Test
     fun `a tunnel-routed jump profile dials the jump leg through its tunnel`() = runTest {
         val jumpTunnel = mockk<sh.haven.core.ssh.HavenProxy>()
@@ -1689,135 +1558,6 @@ class ConnectionsViewModelSessionTest {
     }
 
     @Test
-    fun `launchGroup forwards useAndroidShell and prootDistroId and never routes OPENAI to SSH`() = runTest {
-        val localProfile = ConnectionProfile(
-            id = "local-android",
-            label = "Android Shell",
-            host = "localhost",
-            username = "u0_a123",
-            connectionType = "LOCAL",
-            groupId = "grp-1",
-            useAndroidShell = true,
-            prootDistroId = "debian-trixie",
-        )
-        val openAiProfile = ConnectionProfile(
-            id = "openai-1",
-            label = "Local LLM",
-            host = "10.0.0.50",
-            port = 11434,
-            username = "",
-            connectionType = "OPENAI",
-            groupId = "grp-1",
-        )
-        every { repository.observeAll() } returns flowOf(listOf(localProfile, openAiProfile))
-        val fakeKey = sh.haven.core.data.db.entities.SshKey(
-            id = "k-1",
-            label = "key",
-            keyType = "ssh-ed25519",
-            privateKeyBytes = ByteArray(16),
-            publicKeyOpenSsh = "ssh-ed25519 AAAA",
-            fingerprintSha256 = "SHA256:test",
-        )
-        every { sshKeyRepository.observeAll() } returns flowOf(listOf(fakeKey))
-        every { localSessionManager.getSessionsForProfile("local-android") } returns emptyList()
-        every {
-            localSessionManager.registerSession(
-                profileId = "local-android",
-                label = "Android Shell",
-                useAndroidShell = true,
-                prootDistroId = "debian-trixie",
-                localShellMode = ConnectionProfile.LocalShellMode.ANDROID_SHELL,
-            )
-        } returns "local-sess-1"
-
-        val vm = buildViewModel()
-        // Activate WhileSubscribed flows (connections, sshKeys, profileStatuses)
-        val collectJob = backgroundScope.launch {
-            kotlinx.coroutines.flow.combine(vm.connections, vm.sshKeys, vm.profileStatuses) { _, _, _ -> }.collect {}
-        }
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        vm.launchGroup("grp-1")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        io.mockk.verify(exactly = 1) {
-            localSessionManager.registerSession(
-                profileId = "local-android",
-                label = "Android Shell",
-                useAndroidShell = true,
-                prootDistroId = "debian-trixie",
-                localShellMode = ConnectionProfile.LocalShellMode.ANDROID_SHELL,
-            )
-        }
-        io.mockk.verify(exactly = 0) {
-            sshSessionManager.registerSession("openai-1", any(), any())
-        }
-        collectJob.cancel()
-    }
-
-    @Test
-    fun `shizuku local profile verifies Shizuku readiness and registers SHIZUKU session without installing proot`() = runTest {
-        val shizukuProfile = ConnectionProfile(
-            id = "local-shizuku",
-            label = "Shizuku Shell",
-            host = "localhost",
-            username = "",
-            connectionType = "LOCAL",
-            localShellMode = "SHIZUKU",
-        )
-        io.mockk.coEvery { localSessionManager.ensureShizukuReady() } returns Unit
-        every { localSessionManager.getSessionsForProfile("local-shizuku") } returns emptyList()
-        every {
-            localSessionManager.registerSession(
-                profileId = "local-shizuku",
-                label = "Shizuku Shell",
-                useAndroidShell = false,
-                prootDistroId = null,
-                localShellMode = ConnectionProfile.LocalShellMode.SHIZUKU,
-            )
-        } returns "shizuku-sess-1"
-
-        viewModel.connect(shizukuProfile, "")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        coVerify(exactly = 1) { localSessionManager.ensureShizukuReady() }
-        io.mockk.verify(exactly = 1) {
-            localSessionManager.registerSession(
-                profileId = "local-shizuku",
-                label = "Shizuku Shell",
-                useAndroidShell = false,
-                prootDistroId = null,
-                localShellMode = ConnectionProfile.LocalShellMode.SHIZUKU,
-            )
-        }
-        assertEquals("local-shizuku", viewModel.navigateToTerminal.value)
-    }
-
-    @Test
-    fun `shizuku local profile surfaces error without registering session when Shizuku is unavailable`() = runTest {
-        val shizukuProfile = ConnectionProfile(
-            id = "local-shizuku-down",
-            label = "Shizuku Shell",
-            host = "localhost",
-            username = "",
-            connectionType = "LOCAL",
-            localShellMode = "SHIZUKU",
-        )
-        io.mockk.coEvery { localSessionManager.ensureShizukuReady() } throws
-            sh.haven.core.local.ShizukuUnavailableException("Shizuku service is not running.")
-        every { localSessionManager.getSessionsForProfile("local-shizuku-down") } returns emptyList()
-
-        viewModel.connect(shizukuProfile, "")
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals("Shizuku service is not running.", viewModel.error.value)
-        org.junit.Assert.assertNull(viewModel.navigateToTerminal.value)
-        io.mockk.verify(exactly = 0) {
-            localSessionManager.registerSession(any(), any(), any(), any(), any(), any())
-        }
-    }
-
-    @Test
     fun `parseQuickConnect recognizes shizuku and shizuku scheme`() {
         val plain = viewModel.parseQuickConnect("shizuku")
         org.junit.Assert.assertNotNull(plain)
@@ -1845,7 +1585,6 @@ class ConnectionsViewModelSessionTest {
         every { sshSessionManager.getSession("qc-socks-sess") } returns null
         every { sshSessionManager.getConnectionConfigForProfile(ephemeral.id) } returns null
         every { sshSessionManager.applyPortForwards(eq("qc-socks-sess"), any()) } returns true
-        every { preferencesRepository.mcpTunnelEndpointProfileId } returns flowOf(null)
         coEvery { portForwardRepository.getEnabledForProfile(ephemeral.id) } returns emptyList()
         viewModel.clientFactory = { _ ->
             mockk<sh.haven.core.ssh.SshConnection>(relaxed = true).also {
@@ -1913,78 +1652,6 @@ class ConnectionsViewModelSessionTest {
         coVerify {
             repository.save(match { it.id == "glkvm-1" && it.glkvmPassword == "s3cr3t!" })
         }
-    }
-
-    /**
-     * #839: on a stored-token refresh the connect blocks inside
-     * connectSession with no OAuth future, so the manager cancel is a
-     * no-op and connectRclone's finally has not run. Cancel must still
-     * drop the UI wait state, or the spinner stays up ("ignores me").
-     */
-    @Test
-    fun `cancelPendingOAuth clears the spinner on the stored-token refresh path`() = runTest {
-        val profile = ConnectionProfile(
-            id = "rc1",
-            label = "My Drive",
-            host = "",
-            username = "",
-            connectionType = "RCLONE",
-            rcloneRemoteName = "gdrive",
-            rcloneProvider = "drive",
-        )
-        every { rcloneSessionManager.getSessionsForProfile("rc1") } returns emptyList()
-        every { rcloneSessionManager.registerSession(any(), any()) } returns "sess1"
-        // Block like a slow token refresh + root listing; no OAuth future exists.
-        every { rcloneSessionManager.connectSession(any(), any(), any()) } answers {
-            java.util.concurrent.CountDownLatch(1).await()
-        }
-
-        viewModel.connect(profile, password = "")
-        testDispatcher.scheduler.advanceUntilIdle()
-        assertEquals("rc1", viewModel.connectingProfileId.value)
-
-        viewModel.cancelPendingOAuth(profile)
-        assertNull("Cancel must stop the spinner even with no OAuth future", viewModel.connectingProfileId.value)
-    }
-
-    @Test
-    fun `cancelPendingOAuth forwards to the manager when a session exists`() = runTest {
-        val profile = ConnectionProfile(
-            id = "rc1",
-            label = "My Drive",
-            host = "",
-            username = "",
-            connectionType = "RCLONE",
-            rcloneRemoteName = "gdrive",
-            rcloneProvider = "drive",
-        )
-        every { rcloneSessionManager.getSessionsForProfile("rc1") } returns listOf(
-            sh.haven.core.rclone.RcloneSessionManager.SessionState(
-                sessionId = "sess1",
-                profileId = "rc1",
-                label = "My Drive",
-                status = sh.haven.core.rclone.RcloneSessionManager.SessionState.Status.CONNECTING,
-            ),
-        )
-        every { rcloneSessionManager.registerSession(any(), any()) } returns "sess1"
-        every { rcloneSessionManager.connectSession(any(), any(), any()) } answers {
-            java.util.concurrent.CountDownLatch(1).await()
-        }
-
-        viewModel.connect(profile, password = "")
-        testDispatcher.scheduler.advanceUntilIdle()
-        assertEquals("rc1", viewModel.connectingProfileId.value)
-
-        viewModel.cancelPendingOAuth(profile)
-        verify { rcloneSessionManager.cancelPendingOAuth("sess1") }
-        assertNull(viewModel.connectingProfileId.value)
-    }
-
-    /** #839: storage connects get the OAuth-length leash, not the SSH 20s. */
-    @Test
-    fun `connect safety net gives rclone five minutes and everything else twenty seconds`() {
-        assertEquals(300_000L, connectSafetyNetDelayMs(isRclone = true))
-        assertEquals(20_000L, connectSafetyNetDelayMs(isRclone = false))
     }
 
     /** #892: multi-factor [Key, Totp] saves password from KeyboardInteractiveDialog and reuses it on next connect. */

@@ -86,7 +86,7 @@ class CameraCaptureGateTest {
         var launchedUri: Uri? = null
 
         gate.requestCapture(
-            mode = TerminalViewModel.ScanMode.OCR,
+            mode = TerminalViewModel.ScanMode.BARCODE,
             hasCameraPermission = false,
             createOutputUri = { outputUri },
             launchTakePicture = { launchedUri = it },

@@ -1,6 +1,6 @@
 name: Build release ABI
 
-# Reusable per-ABI release build (full APK+AAB, terminal APK, storage APK).
+# Reusable per-ABI release build (full APK+AAB, terminal APK).
 # Called by release.yml (arm64, on tag) and release-nightly.yml (armv7/x64,
 # nightly for the latest tag). Extracted so the complex sequential-flavour
 # build with its daemon-restart memory pattern lives in exactly one place.
@@ -36,7 +36,7 @@ jobs:
       - uses: ./.github/actions/setup-toolchain
       - name: Decode release keystore
         run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > haven-release.jks
-      # The three flavours run as SEQUENTIAL Gradle invocations, not one.
+      # The two flavours run as SEQUENTIAL Gradle invocations, not one.
       # With both in a single invocation, the terminal flavour's R8 ran
       # concurrently with the full flavour's bundling/signing, and that
       # overlap is where both armv7 host-OOM deaths sat (MEMSAMPLE showed
@@ -53,8 +53,6 @@ jobs:
             done ) &
           MEMSAMPLER=$!
           set +e
-          # No -PskipUml here: the full flavour ships the UML guest, so this
-          # job is where the pinned fetch (core/local/fetch-uml.sh) is proven.
           # -Pkotlin.compiler.execution.strategy=in-process removes the
           # separate Kotlin daemon JVM (~3.5G committed at idle): its compile
           # memory lives inside the 8G-capped Gradle daemon instead, which
@@ -86,19 +84,7 @@ jobs:
             pkill -f KotlinCompileDaemon || true
             sleep 5
             ./gradlew :app:assemble${{ inputs.variant }}TerminalRelease \
-              -PtargetAbi=${{ inputs.abi }} -PskipUml=true -PnoLintVital
-            rc=$?
-          fi
-          if [ "$rc" = "0" ]; then
-            # Storage flavour (#848): terminal + rclone cloud storage. Keeps
-            # the full libgojni.so (rclone present) but excludes the same
-            # desktop/media/UML payload as terminal. Compiles mostly from
-            # cache; restart the daemon so its R8 peak starts small.
-            ./gradlew --stop
-            pkill -f KotlinCompileDaemon || true
-            sleep 5
-            ./gradlew :app:assemble${{ inputs.variant }}StorageRelease \
-              -PtargetAbi=${{ inputs.abi }} -PskipUml=true -PnoLintVital
+              -PtargetAbi=${{ inputs.abi }} -PnoLintVital
             rc=$?
           fi
           kill "$MEMSAMPLER" 2>/dev/null
@@ -125,7 +111,6 @@ jobs:
           path: |
             app/build/outputs/apk/${{ inputs.abi }}Full/release/haven-*-release.apk
             app/build/outputs/apk/${{ inputs.abi }}Terminal/release/haven-*-terminal-release.apk
-            app/build/outputs/apk/${{ inputs.abi }}Storage/release/haven-*-storage-release.apk
             app/build/outputs/bundle/${{ inputs.abi }}FullRelease/*.aab
           if-no-files-found: error
           retention-days: 7
